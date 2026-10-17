@@ -187,7 +187,8 @@ private fun batterySpokenSummary(batteries: List<Battery>): String = listOf(
     BatteryComponent.CASE to stringResource(R.string.case_alt),
 ).mapNotNull { (component, label) ->
     batteries.find { it.component == component && it.hasReportedLevel() }?.let {
-        stringResource(if (it.status == BatteryStatus.CHARGING) R.string.popup_battery_charging
+        val charging = it.status == BatteryStatus.CHARGING || it.status == BatteryStatus.OPTIMIZED_CHARGING
+        stringResource(if (charging) R.string.popup_battery_charging
             else R.string.popup_battery_level, label, it.level)
     }
 }.joinToString("; ")
@@ -201,7 +202,7 @@ private fun batterySummary(batteries: List<Battery>): AnnotatedString? {
     ).mapNotNull { (component, label) ->
         batteries.find { it.component == component }
             ?.takeIf { it.hasReportedLevel() }
-            ?.let { (it.status == BatteryStatus.CHARGING) to "$label ${it.level}%" }
+            ?.let { (it.status == BatteryStatus.CHARGING || it.status == BatteryStatus.OPTIMIZED_CHARGING) to "$label ${it.level}%" }
     }
     if (parts.isEmpty()) return null
     return buildAnnotatedString {

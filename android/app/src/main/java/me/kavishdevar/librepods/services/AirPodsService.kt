@@ -2178,7 +2178,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     it,
                     it.METADATA_UNTETHERED_CASE_CHARGING,
                     (if (batteryNotification.getBattery()
-                            .find { it.component == BatteryComponent.CASE }?.status == BatteryStatus.CHARGING
+                            .find { it.component == BatteryComponent.CASE }?.status
+                            .let { it == BatteryStatus.CHARGING || it == BatteryStatus.OPTIMIZED_CHARGING }
                     ) "1".toByteArray() else "0".toByteArray())
                 )
                 SystemApisUtils.setMetadata(
@@ -2192,7 +2193,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     it,
                     it.METADATA_UNTETHERED_LEFT_CHARGING,
                     (if (batteryNotification.getBattery()
-                            .find { it.component == BatteryComponent.LEFT }?.status == BatteryStatus.CHARGING
+                            .find { it.component == BatteryComponent.LEFT }?.status
+                            .let { it == BatteryStatus.CHARGING || it == BatteryStatus.OPTIMIZED_CHARGING }
                     ) "1".toByteArray() else "0".toByteArray())
                 )
                 SystemApisUtils.setMetadata(
@@ -2206,7 +2208,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     it,
                     it.METADATA_UNTETHERED_RIGHT_CHARGING,
                     (if (batteryNotification.getBattery()
-                            .find { it.component == BatteryComponent.RIGHT }?.status == BatteryStatus.CHARGING
+                            .find { it.component == BatteryComponent.RIGHT }?.status
+                            .let { it == BatteryStatus.CHARGING || it == BatteryStatus.OPTIMIZED_CHARGING }
                     ) "1".toByteArray() else "0".toByteArray())
                 )
             }
@@ -2391,7 +2394,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         """${
                         batteryList?.find { it.component == BatteryComponent.LEFT }?.let {
                             if (it.status != BatteryStatus.DISCONNECTED) {
-                                "${getString(R.string.battery_left_short)}: ${if (it.status == BatteryStatus.CHARGING) "⚡" else ""} ${it.level}%"
+                                "${getString(R.string.battery_left_short)}: ${if (it.status == BatteryStatus.CHARGING || it.status == BatteryStatus.OPTIMIZED_CHARGING) "⚡" else ""} ${it.level}%"
                             } else {
                                 ""
                             }
@@ -2399,7 +2402,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     } ${
                         batteryList?.find { it.component == BatteryComponent.RIGHT }?.let {
                             if (it.status != BatteryStatus.DISCONNECTED) {
-                                "${getString(R.string.battery_right_short)}: ${if (it.status == BatteryStatus.CHARGING) "⚡" else ""} ${it.level}%"
+                                "${getString(R.string.battery_right_short)}: ${if (it.status == BatteryStatus.CHARGING || it.status == BatteryStatus.OPTIMIZED_CHARGING) "⚡" else ""} ${it.level}%"
                             } else {
                                 ""
                             }
@@ -2407,7 +2410,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     } ${
                         batteryList?.find { it.component == BatteryComponent.CASE }?.let {
                             if (it.status != BatteryStatus.DISCONNECTED) {
-                                "${getString(R.string.battery_case_short)}: ${if (it.status == BatteryStatus.CHARGING) "⚡" else ""} ${it.level}%"
+                                "${getString(R.string.battery_case_short)}: ${if (it.status == BatteryStatus.CHARGING || it.status == BatteryStatus.OPTIMIZED_CHARGING) "⚡" else ""} ${it.level}%"
                             } else {
                                 ""
                             }
@@ -2602,8 +2605,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         )
 
         // Check charging status
-        val isLeftCharging = leftBattery?.status == BatteryStatus.CHARGING
-        val isRightCharging = rightBattery?.status == BatteryStatus.CHARGING
+        val isLeftCharging = leftBattery?.status == BatteryStatus.CHARGING || leftBattery?.status == BatteryStatus.OPTIMIZED_CHARGING
+        val isRightCharging = rightBattery?.status == BatteryStatus.CHARGING || rightBattery?.status == BatteryStatus.OPTIMIZED_CHARGING
         isLeftCharging && isRightCharging
 
         // Create arguments for vendor-specific event

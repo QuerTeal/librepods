@@ -293,7 +293,8 @@ class IslandWindow(
                     BatteryComponent.RIGHT -> R.string.right
                     else -> R.string.case_alt
                 })
-                context.getString(if (battery.status == BatteryStatus.CHARGING) R.string.popup_battery_charging
+                val charging = battery.status == BatteryStatus.CHARGING || battery.status == BatteryStatus.OPTIMIZED_CHARGING
+                context.getString(if (charging) R.string.popup_battery_charging
                     else R.string.popup_battery_level, label, battery.level)
             }
         }
