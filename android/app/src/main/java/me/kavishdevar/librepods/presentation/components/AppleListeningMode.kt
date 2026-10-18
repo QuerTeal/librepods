@@ -136,7 +136,7 @@ internal fun AppleListeningModeControl(
     val iconTint = MaterialTheme.colorScheme.onSurface
 
     Column {
-        AppleSectionHeader(stringResource(R.string.noise_control))
+        AppleSectionHeader(stringResource(R.string.noise_control), cardGap = AppleMetrics.MainHeaderGap)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val density = LocalDensity.current
             val width = with(density) { maxWidth.toPx() }

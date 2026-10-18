@@ -120,7 +120,7 @@ fun AppleVolumeSlider(modifier: Modifier = Modifier) {
     val fraction = dragFraction ?: (level.toFloat() / max)
     val label = stringResource(R.string.airpods_volume)
     Column(modifier = modifier) {
-        AppleSectionHeader(label)
+        AppleSectionHeader(label, cardGap = AppleMetrics.MainHeaderGap)
         Box(
             modifier = Modifier
                 .fillMaxWidth()

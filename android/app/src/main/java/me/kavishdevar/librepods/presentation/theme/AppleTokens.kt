@@ -28,8 +28,18 @@ object AppleMetrics {
     val SegmentHeight = 56.dp
     val SegmentInset = 2.dp
     val VolumeHeight = 56.dp
-    val HeaderGap = 10.dp
-    val FooterGap = 10.dp
+    /**
+     * Under a section header: its letters end 9 pt above the card on iOS 27 (the text box keeps
+     * 3.6 dp of descent under them).
+     */
+    val HeaderGap = 6.4.dp
+    /** The main page's 듣기 모드 and 음량 headers, fitted with the page before [HeaderGap] was. */
+    val MainHeaderGap = 10.dp
+    /**
+     * Above a footer: its letters start 9.5–10 pt under the card on iOS 27 (the text box has 2 dp
+     * above them). Only the top moves, so a footer's last line still ends 6 dp above its bottom.
+     */
+    val FooterGap = 7.75.dp
 
     /**
      * The space between two sections, which on iOS depends on what meets. To the letters it is

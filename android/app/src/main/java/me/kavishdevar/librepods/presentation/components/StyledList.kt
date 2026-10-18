@@ -98,14 +98,14 @@ fun StyledList(
 
 /** iOS 27 grouped-list header: 17 pt semibold gray, aligned with the row text. */
 @Composable
-internal fun AppleSectionHeader(text: String, modifier: Modifier = Modifier) {
+internal fun AppleSectionHeader(text: String, modifier: Modifier = Modifier, cardGap: Dp = AppleMetrics.HeaderGap) {
     Text(
         text = text,
         color = AppleColors.secondaryLabel(),
         style = AppleText.sectionHeader,
         modifier = modifier
             .padding(horizontal = AppleMetrics.ContentInset)
-            .padding(top = 4.dp, bottom = AppleMetrics.HeaderGap)
+            .padding(top = 4.dp, bottom = cardGap)
     )
 }
 

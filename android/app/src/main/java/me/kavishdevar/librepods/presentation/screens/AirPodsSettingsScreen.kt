@@ -741,7 +741,7 @@ fun AirPodsSettingsScreen(
             // iOS 27's Battery page opens with a note on battery lifespan, set as a footer whose
             // letters start 59.5 pt below the title.
             entry("apple_battery_intro", footer = true) {
-                AppleFooter(stringResource(R.string.battery_page_intro), Modifier.padding(top = 7.dp))
+                AppleFooter(stringResource(R.string.battery_page_intro), Modifier.padding(top = 9.25.dp))
             }
             gap("spacer_dynamic_end_of_charge")
             entry("dynamic_end_of_charge", footer = true) {
