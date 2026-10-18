@@ -20,10 +20,6 @@
 
 package me.kavishdevar.librepods.presentation.components
 
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.Spacer
 import me.kavishdevar.librepods.presentation.theme.LocalDesignSystem
 import me.kavishdevar.librepods.presentation.theme.DesignSystem
 import androidx.compose.runtime.Composable
@@ -55,19 +51,32 @@ fun AudioSettings(
     isPremium: Boolean
 ) {
     if (LocalDesignSystem.current == DesignSystem.Apple) {
-        // iOS 27 Audio & Routing: each switch is its own card with its description as a footer.
-        if (adaptiveVolumeCapability) StyledToggle(label = stringResource(R.string.personalized_volume),
-            description = stringResource(R.string.personalized_volume_description),
-            checked = adaptiveVolumeChecked, onCheckedChange = onAdaptiveVolumeCheckedChange, enabled = isPremium)
-        if (conversationalAwarenessCapability) StyledToggle(label = stringResource(R.string.conversational_awareness),
-            description = stringResource(R.string.conversational_awareness_description),
-            checked = conversationalAwarenessChecked, onCheckedChange = onConversationalAwarenessCheckedChange, enabled = isPremium)
-        if (loudSoundReductionCapability && vendorIdHook) StyledToggle(label = stringResource(R.string.loud_sound_reduction),
-            description = stringResource(R.string.loud_sound_reduction_description),
-            checked = loudSoundReductionChecked, onCheckedChange = onLoudSoundReductionCheckedChange, enabled = isPremium)
+        // iOS 27 Audio & Routing: each switch is its own card with its description as a footer,
+        // so each card below sits a footer's gap under the one above.
+        var above = false
+        if (adaptiveVolumeCapability) {
+            StyledToggle(label = stringResource(R.string.personalized_volume),
+                description = stringResource(R.string.personalized_volume_description),
+                checked = adaptiveVolumeChecked, onCheckedChange = onAdaptiveVolumeCheckedChange, enabled = isPremium)
+            above = true
+        }
+        if (conversationalAwarenessCapability) {
+            if (above) SectionSpacer(afterFooter = true)
+            StyledToggle(label = stringResource(R.string.conversational_awareness),
+                description = stringResource(R.string.conversational_awareness_description),
+                checked = conversationalAwarenessChecked, onCheckedChange = onConversationalAwarenessCheckedChange, enabled = isPremium)
+            above = true
+        }
+        if (loudSoundReductionCapability && vendorIdHook) {
+            if (above) SectionSpacer(afterFooter = true)
+            StyledToggle(label = stringResource(R.string.loud_sound_reduction),
+                description = stringResource(R.string.loud_sound_reduction_description),
+                checked = loudSoundReductionChecked, onCheckedChange = onLoudSoundReductionCheckedChange, enabled = isPremium)
+            above = true
+        }
         // Adaptive Audio strength is set in the listening mode control, as on iOS 27.
         if (customEqCapability) {
-            Spacer(modifier = Modifier.height(12.dp))
+            if (above) SectionSpacer(afterFooter = true)
             StyledList {
                 StyledListItem(name = stringResource(R.string.equalizer), onClick = navigateToEqualizer)
             }

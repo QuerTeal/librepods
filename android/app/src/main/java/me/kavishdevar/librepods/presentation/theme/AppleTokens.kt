@@ -8,6 +8,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -29,6 +30,25 @@ object AppleMetrics {
     val VolumeHeight = 56.dp
     val HeaderGap = 10.dp
     val FooterGap = 10.dp
+
+    /**
+     * The space between two sections, which on iOS depends on what meets. To the letters it is
+     * 35 pt from card to card, 31 pt from a card to a header, and from a footer's last line 27.5 pt
+     * to a card or 30.5 pt to a header. A header's letters start 6.75 dp into it and a footer's
+     * last line ends 6 dp above its bottom, which are taken off here.
+     */
+    fun sectionGap(afterFooter: Boolean = false, beforeHeader: Boolean = false): Dp = when {
+        afterFooter && beforeHeader -> 17.75.dp
+        afterFooter -> 21.5.dp
+        beforeHeader -> 24.25.dp
+        else -> 35.dp
+    }
+
+    /**
+     * From the top of a page's content (`screenTopPadding`, 40 dp below the title's centre) to its
+     * first section: iOS puts a card 49.75 pt and a header's letters 63.25 pt below the title.
+     */
+    fun pageTopGap(beforeHeader: Boolean = false): Dp = if (beforeHeader) 16.5.dp else 9.75.dp
 }
 
 object AppleText {

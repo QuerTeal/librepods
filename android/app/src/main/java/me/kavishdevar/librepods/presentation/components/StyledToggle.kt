@@ -108,7 +108,8 @@ fun StyledToggle(
         return
     }
     val m3eEnabled = LocalDesignSystem.current == DesignSystem.Material
-    Column(modifier = Modifier.padding(vertical = 12.dp)) {
+    // In the Apple design the page spaces its sections, as on iOS (AppleMetrics.sectionGap).
+    Column(modifier = if (m3eEnabled) Modifier.padding(vertical = 12.dp) else Modifier) {
         title?.let {
             if (!m3eEnabled) {
                 AppleSectionHeader(it)

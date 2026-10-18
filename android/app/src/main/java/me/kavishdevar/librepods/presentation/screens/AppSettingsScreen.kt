@@ -336,6 +336,8 @@ fun AppSettingsScreen(
                 onCheckedChange = viewModel::setShowPhoneBatteryInWidget,
                 enabled = state.isPremium
             )
+            // An Apple toggle leaves the space around it to the page, which keeps 16 dp here.
+            if (!m3eEnabled) Spacer(modifier = Modifier.height(16.dp))
 
             StyledList(title = stringResource(R.string.popup_animations)) {
                 StyledToggle(
@@ -537,6 +539,7 @@ fun AppSettingsScreen(
                 )
             }
 
+            if (!m3eEnabled) Spacer(modifier = Modifier.height(16.dp))
             StyledToggle(
                 title = stringResource(R.string.advanced_options), // shouldn't be here, but okay
                 label = stringResource(R.string.use_alternate_head_tracking_packets),

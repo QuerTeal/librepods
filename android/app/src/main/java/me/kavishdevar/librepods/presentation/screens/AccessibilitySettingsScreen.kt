@@ -64,6 +64,8 @@ import me.kavishdevar.librepods.presentation.components.screenTopPadding
 import me.kavishdevar.librepods.bluetooth.AACPManager
 import me.kavishdevar.librepods.bluetooth.ATTHandles
 import me.kavishdevar.librepods.data.Capability
+import me.kavishdevar.librepods.presentation.components.PageTopSpacer
+import me.kavishdevar.librepods.presentation.components.SectionSpacer
 import me.kavishdevar.librepods.presentation.components.StyledButton
 import me.kavishdevar.librepods.presentation.components.StyledList
 import me.kavishdevar.librepods.presentation.components.StyledListItem
@@ -103,9 +105,11 @@ fun AccessibilitySettingsScreen(viewModel: AirPodsViewModel, navigateToPurchase:
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        // The Apple design spaces its sections as iOS 27 does, by what meets between them.
+        verticalArrangement = if (m3eEnabled) Arrangement.spacedBy(8.dp) else Arrangement.Top
     ) {
         Spacer(modifier = Modifier.height(topPadding))
+        PageTopSpacer(beforeHeader = true)
 
         if (!state.isPremium) {
             StyledButton(
@@ -165,6 +169,7 @@ fun AccessibilitySettingsScreen(viewModel: AirPodsViewModel, navigateToPurchase:
             }
         }
 
+        SectionSpacer(afterFooter = true, beforeHeader = true)
         StyledList(
             title = stringResource(R.string.press_and_hold_duration),
             description = stringResource(R.string.press_and_hold_duration_description)
@@ -184,6 +189,7 @@ fun AccessibilitySettingsScreen(viewModel: AirPodsViewModel, navigateToPurchase:
             }
         }
 
+        SectionSpacer(afterFooter = true, beforeHeader = true)
         StyledToggle(
             title = stringResource(R.string.noise_control),
             label = stringResource(R.string.noise_cancellation_single_airpod),
@@ -200,6 +206,7 @@ fun AccessibilitySettingsScreen(viewModel: AirPodsViewModel, navigateToPurchase:
         )
 
         if (state.featureAvailability[me.kavishdevar.librepods.data.AirPodsFeature.LOUD_SOUND_REDUCTION]?.canUse == true) {
+            SectionSpacer(afterFooter = true)
             StyledToggle(
                 label = stringResource(R.string.loud_sound_reduction),
                 description = stringResource(R.string.loud_sound_reduction_description),
@@ -214,7 +221,10 @@ fun AccessibilitySettingsScreen(viewModel: AirPodsViewModel, navigateToPurchase:
             )
         }
 
-        if (!hearingAidEnabled && state.featureAvailability[me.kavishdevar.librepods.data.AirPodsFeature.TRANSPARENCY]?.canUse == true) {
+        val transparencyShown = !hearingAidEnabled &&
+            state.featureAvailability[me.kavishdevar.librepods.data.AirPodsFeature.TRANSPARENCY]?.canUse == true
+        if (transparencyShown) {
+            SectionSpacer(afterFooter = true)
             StyledListItem(
                 name = stringResource(R.string.customize_transparency_mode),
                 onClick = navigateToTransparencyCustomization,
@@ -225,6 +235,7 @@ fun AccessibilitySettingsScreen(viewModel: AirPodsViewModel, navigateToPurchase:
         val confirmedToneVolume = state.controlStates[AACPManager.Companion.ControlCommandIdentifiers.CHIME_VOLUME]?.getOrNull(0)?.toInt()?.and(0xff)
         val toneVolumeValue = remember(confirmedToneVolume) { mutableFloatStateOf(confirmedToneVolume?.toFloat() ?: 75f) }
 
+        SectionSpacer(afterFooter = !transparencyShown, beforeHeader = true)
         StyledSlider(
             label = stringResource(R.string.tone_volume),
             description = stringResource(R.string.tone_volume_description),
@@ -246,6 +257,7 @@ fun AccessibilitySettingsScreen(viewModel: AirPodsViewModel, navigateToPurchase:
                 state.controlStates[AACPManager.Companion.ControlCommandIdentifiers.VOLUME_SWIPE_MODE]?.getOrNull(
                     0
                 )?.toInt() == 0x01
+            SectionSpacer(afterFooter = true)
             StyledToggle(
                 label = stringResource(R.string.volume_control),
                 description = stringResource(R.string.volume_control_description),
@@ -258,6 +270,7 @@ fun AccessibilitySettingsScreen(viewModel: AirPodsViewModel, navigateToPurchase:
                 enabled = state.isPremium
             )
 
+            SectionSpacer(afterFooter = true, beforeHeader = true)
             StyledList(
                 title = stringResource(R.string.volume_swipe_speed),
                 description = stringResource(R.string.volume_swipe_speed_description)

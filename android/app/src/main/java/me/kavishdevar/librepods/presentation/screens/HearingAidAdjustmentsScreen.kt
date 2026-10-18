@@ -54,6 +54,8 @@ import me.kavishdevar.librepods.bluetooth.AACPManager
 import me.kavishdevar.librepods.data.HearingAidSettings
 import me.kavishdevar.librepods.data.parseHearingAidSettingsResponse
 import me.kavishdevar.librepods.data.sendHearingAidSettings
+import me.kavishdevar.librepods.presentation.components.PageTopSpacer
+import me.kavishdevar.librepods.presentation.components.SectionSpacer
 import me.kavishdevar.librepods.presentation.components.StyledSlider
 import me.kavishdevar.librepods.presentation.components.StyledToggle
 import me.kavishdevar.librepods.presentation.theme.DesignSystem
@@ -153,9 +155,11 @@ fun HearingAidAdjustmentsScreen(viewModel: AirPodsViewModel) {
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .verticalScroll(verticalScrollState)
             .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        // The Apple design spaces its sections as iOS 27 does, by what meets between them.
+        verticalArrangement = if (m3eEnabled) Arrangement.spacedBy(16.dp) else Arrangement.Top
     ) {
         Spacer(modifier = Modifier.height(topPadding))
+        PageTopSpacer(beforeHeader = true)
 
         StyledSlider(
             label = stringResource(R.string.amplification),
@@ -169,6 +173,7 @@ fun HearingAidAdjustmentsScreen(viewModel: AirPodsViewModel) {
             independent = true,
         )
 
+        SectionSpacer()
         StyledToggle(
             label = stringResource(R.string.swipe_to_control_amplification),
             checked = state.controlStates[AACPManager.Companion.ControlCommandIdentifiers.HPS_GAIN_SWIPE]?.getOrNull(0) == 0x01.toByte(),
@@ -176,6 +181,7 @@ fun HearingAidAdjustmentsScreen(viewModel: AirPodsViewModel) {
             description = stringResource(R.string.swipe_amplification_description)
         )
 
+        SectionSpacer(afterFooter = true, beforeHeader = true)
         StyledSlider(
             label = stringResource(R.string.balance),
             valueRange = -1f..1f,
@@ -189,6 +195,7 @@ fun HearingAidAdjustmentsScreen(viewModel: AirPodsViewModel) {
             independent = true,
         )
 
+        SectionSpacer(beforeHeader = true)
         StyledSlider(
             label = stringResource(R.string.tone),
             valueRange = -1f..1f,
@@ -201,6 +208,7 @@ fun HearingAidAdjustmentsScreen(viewModel: AirPodsViewModel) {
             independent = true,
         )
 
+        SectionSpacer(beforeHeader = true)
         StyledSlider(
             label = stringResource(R.string.ambient_noise_reduction),
             valueRange = 0f..1f,
@@ -213,6 +221,7 @@ fun HearingAidAdjustmentsScreen(viewModel: AirPodsViewModel) {
             independent = true,
         )
 
+        SectionSpacer()
         StyledToggle(
             label = stringResource(R.string.conversation_boost),
             checked = conversationBoostEnabled.value,

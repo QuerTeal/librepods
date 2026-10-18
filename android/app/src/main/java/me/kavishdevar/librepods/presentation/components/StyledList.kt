@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.AndroidUiModes.UI_MODE_NIGHT_YES
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.Wallpapers.GREEN_DOMINATED_EXAMPLE
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.kavishdevar.librepods.presentation.theme.DesignSystem
 import me.kavishdevar.librepods.presentation.theme.LibrePodsTheme
@@ -119,6 +120,23 @@ internal fun AppleFooter(text: String, modifier: Modifier = Modifier) {
             .padding(horizontal = AppleMetrics.ContentInset)
             .padding(top = AppleMetrics.FooterGap, bottom = 4.dp)
     )
+}
+
+/**
+ * The space between two sections. The Apple design leaves iOS 27's, which depends on what meets
+ * ([AppleMetrics.sectionGap]); the other designs leave [other], or nothing when it is zero, so a
+ * spaced column keeps its own spacing.
+ */
+@Composable
+fun SectionSpacer(afterFooter: Boolean = false, beforeHeader: Boolean = false, other: Dp = 0.dp) {
+    val height = if (LocalDesignSystem.current == DesignSystem.Apple) AppleMetrics.sectionGap(afterFooter, beforeHeader) else other
+    if (height > 0.dp) Spacer(modifier = Modifier.height(height))
+}
+
+/** The space above a page's first section: iOS 27's in the Apple design ([AppleMetrics.pageTopGap]). */
+@Composable
+fun PageTopSpacer(beforeHeader: Boolean = false) {
+    if (LocalDesignSystem.current == DesignSystem.Apple) Spacer(modifier = Modifier.height(AppleMetrics.pageTopGap(beforeHeader)))
 }
 
 /** A section title in the active look, for sections that aren't a [StyledList]. */

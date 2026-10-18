@@ -76,6 +76,8 @@ import me.kavishdevar.librepods.data.HeartRateSample
 import me.kavishdevar.librepods.data.HeartRateState
 import me.kavishdevar.librepods.data.HeartRateStatus
 import me.kavishdevar.librepods.presentation.components.OneUICard
+import me.kavishdevar.librepods.presentation.components.PageTopSpacer
+import me.kavishdevar.librepods.presentation.components.SectionSpacer
 import me.kavishdevar.librepods.presentation.components.StyledSlider
 import me.kavishdevar.librepods.presentation.components.StyledToggle
 import me.kavishdevar.librepods.presentation.components.screenBottomPadding
@@ -114,10 +116,11 @@ fun HeartRateScreen(viewModel: AirPodsViewModel) {
             .padding(horizontal = 16.dp)
     ) {
         Spacer(modifier = Modifier.height(screenTopPadding(material = 0.dp)))
+        PageTopSpacer()
 
         HeartRateCard(heartRate)
 
-        Spacer(modifier = Modifier.height(16.dp))
+        SectionSpacer(other = 16.dp)
         StyledToggle(
             label = stringResource(R.string.heart_rate_measure),
             description = stringResource(if (connected) R.string.heart_rate_measure_description else R.string.heart_rate_connect),
@@ -126,10 +129,10 @@ fun HeartRateScreen(viewModel: AirPodsViewModel) {
             onCheckedChange = { if (it) viewModel.startHeartRate() else viewModel.stopHeartRate() }
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        SectionSpacer(afterFooter = true, other = 16.dp)
         HealthConnectToggle(enabled = state.heartRateHealthConnect, onChange = viewModel::setHeartRateHealthConnect)
 
-        Spacer(modifier = Modifier.height(16.dp))
+        SectionSpacer(afterFooter = true, other = 16.dp)
         StyledToggle(
             label = stringResource(R.string.heart_rate_alert),
             description = stringResource(R.string.heart_rate_alert_description),
@@ -150,7 +153,7 @@ fun HeartRateScreen(viewModel: AirPodsViewModel) {
         }
 
         if (state.heartRateAlert) {
-            Spacer(modifier = Modifier.height(16.dp))
+            SectionSpacer(afterFooter = true, beforeHeader = true, other = 16.dp)
             var threshold by remember { mutableFloatStateOf(state.heartRateAlertThreshold.toFloat()) }
             StyledSlider(
                 label = stringResource(R.string.heart_rate_alert_threshold),

@@ -88,6 +88,8 @@ import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.presentation.theme.AppleShape
 import me.kavishdevar.librepods.presentation.components.screenBottomPadding
 import me.kavishdevar.librepods.presentation.components.screenTopPadding
+import me.kavishdevar.librepods.presentation.components.PageTopSpacer
+import me.kavishdevar.librepods.presentation.components.SectionSpacer
 import me.kavishdevar.librepods.presentation.components.StyledButton
 import me.kavishdevar.librepods.presentation.components.StyledSectionHeader
 import me.kavishdevar.librepods.presentation.components.StyledToggle
@@ -143,9 +145,10 @@ fun HeadTrackingScreen(viewModel: AirPodsViewModel, navigateToPurchase: () -> Un
             modifier = Modifier
                 .fillMaxWidth()
                 .layerBackdrop(backdrop)
-                .padding(top = 8.dp)
+                .padding(top = if (m3eEnabled) 8.dp else 0.dp)
                 .padding(horizontal = 16.dp)
         ) {
+            PageTopSpacer()
 
             if (!state.isPremium) {
                 StyledButton(
@@ -173,7 +176,7 @@ fun HeadTrackingScreen(viewModel: AirPodsViewModel, navigateToPurchase: () -> Un
                 header = true
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            SectionSpacer(afterFooter = true, beforeHeader = true, other = 24.dp)
             StyledSectionHeader(stringResource(R.string.velocity))
             Plot()
 

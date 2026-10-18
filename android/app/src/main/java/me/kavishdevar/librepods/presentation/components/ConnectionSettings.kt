@@ -40,6 +40,7 @@ fun ConnectionSettings(
         StyledToggle(label = stringResource(R.string.ear_detection),
             description = stringResource(R.string.local_ear_detection_description),
             checked = automaticEarDetectionEnabled, onCheckedChange = onAutomaticEarDetectionChanged)
+        SectionSpacer(afterFooter = true)
         StyledToggle(label = stringResource(R.string.automatically_connect),
             description = stringResource(if (automaticConnectionFailed) R.string.setting_failed_notice
                 else R.string.automatically_connect_description),

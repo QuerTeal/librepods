@@ -80,6 +80,8 @@ import androidx.compose.foundation.layout.width
 import kotlin.math.roundToInt
 import me.kavishdevar.librepods.presentation.components.OneUIContentInset
 import me.kavishdevar.librepods.presentation.components.OneUISlider
+import me.kavishdevar.librepods.presentation.components.PageTopSpacer
+import me.kavishdevar.librepods.presentation.components.SectionSpacer
 import me.kavishdevar.librepods.presentation.components.StyledSectionHeader
 import me.kavishdevar.librepods.presentation.theme.LocalOneUI
 import me.kavishdevar.librepods.presentation.theme.OneUIText
@@ -120,9 +122,11 @@ fun TransparencySettingsScreen(viewModel: AirPodsViewModel) {
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .verticalScroll(verticalScrollState)
             .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        // The Apple design spaces its sections as iOS 27 does, by what meets between them.
+        verticalArrangement = if (m3eEnabled) Arrangement.spacedBy(16.dp) else Arrangement.Top
     ) {
         Spacer(modifier = Modifier.height(topPadding))
+        PageTopSpacer()
         val backgroundColor = if (isDarkTheme) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
 
         val enabled = rememberSaveable { mutableStateOf(false) }
@@ -220,7 +224,7 @@ fun TransparencySettingsScreen(viewModel: AirPodsViewModel) {
                 description = stringResource(R.string.customize_transparency_mode_description),
                 onCheckedChange = { userEdited.value = true; enabled.value = it }
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            SectionSpacer(afterFooter = true, beforeHeader = true, other = 4.dp)
             StyledSlider(
                 label = stringResource(R.string.amplification),
                 valueRange = -1f..1f,
@@ -233,6 +237,7 @@ fun TransparencySettingsScreen(viewModel: AirPodsViewModel) {
                 independent = true
             )
 
+            SectionSpacer(beforeHeader = true)
             StyledSlider(
                 label = stringResource(R.string.balance),
                 valueRange = -1f..1f,
@@ -246,6 +251,7 @@ fun TransparencySettingsScreen(viewModel: AirPodsViewModel) {
                 independent = true,
             )
 
+            SectionSpacer(beforeHeader = true)
             StyledSlider(
                 label = stringResource(R.string.tone),
                 valueRange = -1f..1f,
@@ -258,6 +264,7 @@ fun TransparencySettingsScreen(viewModel: AirPodsViewModel) {
                 independent = true,
             )
 
+            SectionSpacer(beforeHeader = true)
             StyledSlider(
                 label = stringResource(R.string.ambient_noise_reduction),
                 valueRange = 0f..1f,
@@ -270,6 +277,7 @@ fun TransparencySettingsScreen(viewModel: AirPodsViewModel) {
                 independent = true,
             )
 
+            SectionSpacer()
             StyledToggle(
                 label = stringResource(R.string.conversation_boost),
                 checked = conversationBoostEnabled.value,
@@ -277,6 +285,7 @@ fun TransparencySettingsScreen(viewModel: AirPodsViewModel) {
                 onCheckedChange = { userEdited.value = true; conversationBoostEnabled.value = it }
             )
 
+            SectionSpacer(afterFooter = true, beforeHeader = true)
             if (LocalDesignSystem.current == DesignSystem.Apple) {
                 Text(
                     text = stringResource(R.string.equalizer),

@@ -46,6 +46,8 @@ import me.kavishdevar.librepods.presentation.components.screenBottomPadding
 import me.kavishdevar.librepods.presentation.components.screenTopPadding
 import me.kavishdevar.librepods.bluetooth.AACPManager
 import me.kavishdevar.librepods.bluetooth.ATTHandles
+import me.kavishdevar.librepods.presentation.components.PageTopSpacer
+import me.kavishdevar.librepods.presentation.components.SectionSpacer
 import me.kavishdevar.librepods.presentation.components.StyledButton
 import me.kavishdevar.librepods.presentation.components.StyledToggle
 import me.kavishdevar.librepods.presentation.theme.DesignSystem
@@ -70,6 +72,7 @@ fun HearingProtectionScreen(viewModel: AirPodsViewModel, navigateToPurchase: () 
             .padding(horizontal = 16.dp)
     ) {
         Spacer(modifier = Modifier.height(topPadding))
+        PageTopSpacer(beforeHeader = true)
         if (!state.isPremium) {
             StyledButton(
                 onClick = navigateToPurchase,
@@ -102,7 +105,7 @@ fun HearingProtectionScreen(viewModel: AirPodsViewModel, navigateToPurchase: () 
                 enabled = state.isPremium
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            SectionSpacer(afterFooter = true, beforeHeader = true, other = 12.dp)
         }
         StyledToggle(
             title = stringResource(R.string.workspace_use),

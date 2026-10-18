@@ -24,6 +24,7 @@ package me.kavishdevar.librepods.presentation.screens
 import me.kavishdevar.librepods.data.NoiseControlMode
 import me.kavishdevar.librepods.presentation.navigation.AirPodsSection
 import me.kavishdevar.librepods.presentation.theme.AppleColors
+import me.kavishdevar.librepods.presentation.theme.AppleMetrics
 import me.kavishdevar.librepods.presentation.components.StyledList
 import me.kavishdevar.librepods.presentation.components.AppleGlyphs
 import me.kavishdevar.librepods.presentation.components.AppleIconTile
@@ -329,10 +330,27 @@ fun AirPodsSettingsScreen(
                 else -> emptySet()
             }
         }
-        fun LazyListScope.entry(key: String, content: @Composable LazyItemScope.() -> Unit) {
-            if (shows(key)) item(key = key, content = content)
+        // iOS 27's sub-pages space their sections by what meets (AppleMetrics.sectionGap), so each
+        // entry notes whether it ends with a footer, and each gap whether a header follows.
+        val subPage = appleLayout && section != null
+        var pageTop = true
+        var footerAbove = false
+        fun LazyListScope.entry(key: String, footer: Boolean = false, content: @Composable LazyItemScope.() -> Unit) {
+            if (!shows(key)) return
+            item(key = key, content = content)
+            pageTop = key == "top_padding"
+            footerAbove = footer
         }
         val sectionGap = if (appleLayout) 28.dp else 16.dp
+        /** A spacer named after the entry it precedes: [height], or iOS 27's gap on an Apple sub-page. */
+        fun LazyListScope.gap(key: String, height: Dp = sectionGap, header: Boolean = false) {
+            val gap = when {
+                !subPage -> height
+                pageTop -> AppleMetrics.pageTopGap(header)
+                else -> AppleMetrics.sectionGap(footerAbove, header)
+            }
+            if (shows(key) && gap > 0.dp) item(key = key) { Spacer(modifier = Modifier.height(gap)) }
+        }
 
         LazyColumn(
             modifier = Modifier
@@ -419,9 +437,7 @@ fun AirPodsSettingsScreen(
                         state.battery.heldAtOptimizedLimit()
                 )
             }
-            entry("spacer_battery") {
-                Spacer(modifier = Modifier.height(32.dp))
-            }
+            gap("spacer_battery", 32.dp)
 
             entry("name") {
                 StyledListItem(
@@ -438,9 +454,7 @@ fun AirPodsSettingsScreen(
 
             if (hasHearingAidCapability || hasPPECapability) {
                 if (hasPPECapability || state.vendorIdHook) {
-                    entry("spacer_hearing_health") {
-                        Spacer(modifier = Modifier.height(24.dp))
-                    }
+                    gap("spacer_hearing_health", 24.dp)
                 }
                 entry("hearing_health") {
                     HearingHealthSettings(
@@ -454,9 +468,7 @@ fun AirPodsSettingsScreen(
             }
 
             if (capabilities.contains(Capability.LISTENING_MODE)) {
-                entry("spacer_noise") {
-                    Spacer(modifier = Modifier.height(sectionGap))
-                }
+                gap("spacer_noise")
                 entry("noise_control") {
                     val guidanceAdaptive = stringResource(R.string.wear_both_for_adaptive, state.modelName)
                     val guidanceAnc = stringResource(R.string.wear_both_for_anc, state.modelName)
@@ -530,9 +542,7 @@ fun AirPodsSettingsScreen(
             }
 
             if (capabilities.contains(Capability.STEM_CONFIG)) {
-                entry("spacer_press_hold") {
-                    Spacer(modifier = Modifier.height(sectionGap))
-                }
+                gap("spacer_press_hold", header = true)
                 entry("press_hold") {
                     PressAndHoldSettings(
                         leftAction = state.leftAction,
@@ -543,9 +553,7 @@ fun AirPodsSettingsScreen(
                 }
             }
 
-            entry("spacer_call") {
-                Spacer(modifier = Modifier.height(sectionGap))
-            }
+            gap("spacer_call", header = true)
             entry("call_control") {
                 val bytes =
                     state.controlStates[AACPManager.Companion.ControlCommandIdentifiers.CALL_MANAGEMENT_CONFIG]?.take(
@@ -595,17 +603,21 @@ fun AirPodsSettingsScreen(
                 }
             }
 
-            entry("spacer_audio") { Spacer(modifier = Modifier.height(sectionGap)) }
-            entry("audio") {
-                val adaptiveVolumeCapability =
-                    features[AirPodsFeature.PERSONALIZED_VOLUME]?.canUse == true
-                val conversationalAwarenessCapability =
-                    features[AirPodsFeature.CONVERSATION_AWARENESS]?.canUse == true
-                val loudSoundReductionCapability =
-                    features[AirPodsFeature.LOUD_SOUND_REDUCTION]?.canUse == true
-                val adaptiveAudioCapability =
-                    features[AirPodsFeature.ADAPTIVE_AUDIO]?.canUse == true
-
+            val adaptiveVolumeCapability =
+                features[AirPodsFeature.PERSONALIZED_VOLUME]?.canUse == true
+            val conversationalAwarenessCapability =
+                features[AirPodsFeature.CONVERSATION_AWARENESS]?.canUse == true
+            val loudSoundReductionCapability =
+                features[AirPodsFeature.LOUD_SOUND_REDUCTION]?.canUse == true
+            val adaptiveAudioCapability =
+                features[AirPodsFeature.ADAPTIVE_AUDIO]?.canUse == true
+            val customEqCapability = features[AirPodsFeature.CUSTOM_EQ]?.canUse == true
+            // The Apple design's audio section ends with the equalizer, or else a switch's footer,
+            // and shows nothing until the AirPods report one of them.
+            val audioShown = !appleLayout || adaptiveVolumeCapability || conversationalAwarenessCapability ||
+                (loudSoundReductionCapability && state.vendorIdHook) || customEqCapability
+            if (audioShown) gap("spacer_audio")
+            if (audioShown) entry("audio", footer = !customEqCapability) {
                 val adaptiveVolumeChecked =
                     state.controlStates[AACPManager.Companion.ControlCommandIdentifiers.ADAPTIVE_VOLUME_CONFIG]?.getOrNull(
                         0
@@ -620,7 +632,7 @@ fun AirPodsSettingsScreen(
                     conversationalAwarenessCapability = conversationalAwarenessCapability,
                     loudSoundReductionCapability = loudSoundReductionCapability,
                     adaptiveAudioCapability = adaptiveAudioCapability,
-                    customEqCapability = features[AirPodsFeature.CUSTOM_EQ]?.canUse == true,
+                    customEqCapability = customEqCapability,
                     adaptiveVolumeChecked = adaptiveVolumeChecked,
                     onAdaptiveVolumeCheckedChange = { checked ->
                         setControlCommandBoolean(
@@ -649,8 +661,8 @@ fun AirPodsSettingsScreen(
                 )
             }
 
-            entry("spacer_connection") { Spacer(modifier = Modifier.height(sectionGap)) }
-            entry("connection") {
+            gap("spacer_connection")
+            entry("connection", footer = true) {
                 ConnectionSettings(
                     automaticEarDetectionEnabled = state.automaticEarDetectionEnabled,
                     onAutomaticEarDetectionChanged = onAutomaticEarDetectionChanged,
@@ -661,7 +673,7 @@ fun AirPodsSettingsScreen(
                 )
             }
 
-            entry("spacer_microphone") { Spacer(modifier = Modifier.height(sectionGap)) }
+            gap("spacer_microphone")
             entry("microphone") {
                 val id = AACPManager.Companion.ControlCommandIdentifiers.MIC_MODE
 
@@ -681,7 +693,7 @@ fun AirPodsSettingsScreen(
 
             // The AirPods microphone stream needs firmware 8 or later, as upstream found.
             if ((state.version3.firstOrNull()?.digitToIntOrNull() ?: 0) >= 8) {
-                entry("spacer_recorder") { Spacer(modifier = Modifier.height(sectionGap)) }
+                gap("spacer_recorder")
                 entry("recorder") {
                     StyledListItem(
                         name = stringResource(R.string.recorder),
@@ -693,7 +705,7 @@ fun AirPodsSettingsScreen(
             }
 
             if (capabilities.contains(Capability.SLEEP_DETECTION)) {
-                entry("spacer_sleep") { Spacer(modifier = Modifier.height(sectionGap)) }
+                gap("spacer_sleep")
                 entry("sleep_detection") {
                     val id = AACPManager.Companion.ControlCommandIdentifiers.SLEEP_DETECTION_CONFIG
                     StyledToggle(
@@ -706,7 +718,7 @@ fun AirPodsSettingsScreen(
             }
 
             if (capabilities.contains(Capability.HEAD_GESTURES)) {
-                entry("spacer_head_tracking") { Spacer(modifier = Modifier.height(sectionGap)) }
+                gap("spacer_head_tracking")
                 entry("head_tracking") {
                     StyledListItem(
                         name = stringResource(R.string.head_gestures),
@@ -720,22 +732,19 @@ fun AirPodsSettingsScreen(
             }
 
             if (capabilities.contains(Capability.HRM)) {
-                entry("spacer_heart_rate") { Spacer(modifier = Modifier.height(sectionGap)) }
+                gap("spacer_heart_rate")
                 entry("heart_rate") {
                     StyledListItem(name = stringResource(R.string.heart_rate), onClick = navigateToHeartRate)
                 }
             }
 
-            // iOS 27's Battery page opens with a note on battery lifespan. The toggles carry 12 pt of
-            // padding each, so the gaps below keep to iOS's spacing (27.5 pt from the note's last
-            // line to the card, 28 pt from a footer to the next card).
-            entry("apple_battery_intro") {
+            // iOS 27's Battery page opens with a note on battery lifespan, set as a footer whose
+            // letters start 59.5 pt below the title.
+            entry("apple_battery_intro", footer = true) {
                 AppleFooter(stringResource(R.string.battery_page_intro), Modifier.padding(top = 7.dp))
             }
-            entry("spacer_dynamic_end_of_charge") {
-                Spacer(modifier = Modifier.height(if (appleLayout) 8.5.dp else sectionGap))
-            }
-            entry("dynamic_end_of_charge") {
+            gap("spacer_dynamic_end_of_charge")
+            entry("dynamic_end_of_charge", footer = true) {
                 // As on iOS, turning the limit off asks first and offers to do it only until tomorrow.
                 var confirmOff by remember { mutableStateOf(false) }
                 StyledToggle(
@@ -758,8 +767,8 @@ fun AirPodsSettingsScreen(
                     )
                 }
             }
-            entry("spacer_charging_alerts") { Spacer(modifier = Modifier.height(if (appleLayout) 0.dp else sectionGap)) }
-            entry("charging_alerts") {
+            gap("spacer_charging_alerts")
+            entry("charging_alerts", footer = true) {
                 val context = LocalContext.current
                 var alerts by remember {
                     mutableStateOf(sharedPreferences.getBoolean(AirPodsService.CHARGING_ALERTS_KEY, true))
@@ -783,8 +792,8 @@ fun AirPodsSettingsScreen(
             }
 
             if (features[AirPodsFeature.CASE_TONES]?.canUse == true) {
-                entry("spacer_case_tones") { Spacer(Modifier.height(16.dp)) }
-                entry("case_tones") {
+                gap("spacer_case_tones", 16.dp)
+                entry("case_tones", footer = true) {
                     val id = AACPManager.Companion.ControlCommandIdentifiers.IN_CASE_TONE_CONFIG
                     StyledToggle(label = stringResource(R.string.case_tones_title),
                         description = stringResource(R.string.case_tones_note),
@@ -796,6 +805,8 @@ fun AirPodsSettingsScreen(
             val caseVolumeId = AACPManager.Companion.ControlCommandIdentifiers.IN_CASE_TONE_VOLUME
             val caseVolume = state.controlStates[caseVolumeId]?.firstOrNull()?.toInt()?.and(0xff)
             if (caseVolume in 0..100) {
+                // Its label is an Apple section header; the other designs set it right below.
+                gap("spacer_case_tone_volume", 0.dp, header = true)
                 entry("case_tone_volume") {
                     var draft by remember(caseVolume) { androidx.compose.runtime.mutableFloatStateOf(caseVolume!!.toFloat()) }
                     me.kavishdevar.librepods.presentation.components.StyledSlider(
@@ -805,7 +816,7 @@ fun AirPodsSettingsScreen(
                 }
             }
 
-            entry("spacer_accessibility") { Spacer(modifier = Modifier.height(sectionGap)) }
+            gap("spacer_accessibility")
             entry("accessibility") {
                 StyledListItem(
                     name = stringResource(R.string.accessibility), onClick = navigateToAccessibility
@@ -813,8 +824,8 @@ fun AirPodsSettingsScreen(
             }
 
             if (capabilities.contains(Capability.LOUD_SOUND_REDUCTION)) {
-                entry("spacer_off_listening") { Spacer(modifier = Modifier.height(sectionGap)) }
-                entry("off_listening") {
+                gap("spacer_off_listening")
+                entry("off_listening", footer = true) {
                     val id = AACPManager.Companion.ControlCommandIdentifiers.ALLOW_OFF_OPTION
                     StyledToggle(
                         label = stringResource(R.string.off_listening_mode),
@@ -825,7 +836,7 @@ fun AirPodsSettingsScreen(
                 }
             }
 
-            entry("spacer_about") { Spacer(modifier = Modifier.height(32.dp)) }
+            gap("spacer_about", 32.dp)
             entry("about") {
                 AboutCard(
                     modelName = state.modelName,
@@ -836,7 +847,7 @@ fun AirPodsSettingsScreen(
                 )
             }
 
-            entry("spacer_disconnect") { Spacer(modifier = Modifier.height(28.dp)) }
+            gap("spacer_disconnect", 28.dp)
             entry("disconnect_button") {
                 StyledButton(
                     onClick = disconnect,
