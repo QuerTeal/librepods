@@ -90,6 +90,10 @@ import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.core.content.edit
+import me.kavishdevar.librepods.presentation.components.AppleFooter
+import me.kavishdevar.librepods.presentation.components.StyledChoiceDialog
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -116,6 +120,8 @@ import me.kavishdevar.librepods.bluetooth.ATTHandles
 import me.kavishdevar.librepods.data.AirPodsPro3
 import me.kavishdevar.librepods.data.Capability
 import me.kavishdevar.librepods.data.AirPodsFeature
+import me.kavishdevar.librepods.data.heldAtOptimizedLimit
+import me.kavishdevar.librepods.services.AirPodsService
 import me.kavishdevar.librepods.bluetooth.SettingPhase
 import me.kavishdevar.librepods.presentation.MaterialIcons
 import me.kavishdevar.librepods.presentation.components.AboutCard
@@ -196,6 +202,7 @@ fun AirPodsSettingsRoute(
             onAutomaticEarDetectionChanged = viewModel::setAutomaticEarDetectionEnabled,
             onAutomaticConnectionChanged = viewModel::setAutomaticConnectionEnabled,
             setDynamicEndOfCharge = viewModel::setDynamicEndOfCharge,
+            turnOffDynamicEndOfChargeUntilTomorrow = viewModel::turnOffDynamicEndOfChargeUntilTomorrow,
             setOffListeningMode = viewModel::setOffListeningMode,
             disconnect = viewModel::disconnect,
 
@@ -244,6 +251,7 @@ fun AirPodsSettingsScreen(
         onAutomaticEarDetectionChanged: (Boolean) -> Unit,
         onAutomaticConnectionChanged: (Boolean) -> Unit,
         setDynamicEndOfCharge: (Boolean) -> Unit,
+        turnOffDynamicEndOfChargeUntilTomorrow: () -> Unit = {},
         setOffListeningMode: (Boolean) -> Unit,
         disconnect: () -> Unit,
 
@@ -317,7 +325,7 @@ fun AirPodsSettingsScreen(
                     "case_tones", "case_tone_volume", "off_listening")
                 AirPodsSection.CONTROLS -> setOf("press_hold", "call_control", "head_tracking")
                 AirPodsSection.HEARING -> setOf("hearing_health")
-                AirPodsSection.BATTERY -> setOf("dynamic_end_of_charge")
+                AirPodsSection.BATTERY -> setOf("apple_battery_intro", "dynamic_end_of_charge", "charging_alerts")
                 else -> emptySet()
             }
         }
@@ -403,7 +411,12 @@ fun AirPodsSettingsScreen(
                     budsRes = state.instance?.model?.budsRes ?: R.drawable.airpods_pro_3_buds,
                     caseRes = state.instance?.model?.caseRes ?: R.drawable.airpods_pro_3_case,
                     leftBudsRes = state.instance?.model?.leftBudsRes ?: R.drawable.airpods_pro_3_left,
-                    rightBudsRes = state.instance?.model?.rightBudsRes ?: R.drawable.airpods_pro_3_right
+                    rightBudsRes = state.instance?.model?.rightBudsRes ?: R.drawable.airpods_pro_3_right,
+                    // As in the case popup and on iOS: the limit is on (not set aside to charge
+                    // fully) and the buds in the case sit at it.
+                    optimizedLimitHeld = state.dynamicEndOfCharge &&
+                        !sharedPreferences.getBoolean(AirPodsService.CHARGE_FULLY_PENDING_KEY, false) &&
+                        state.battery.heldAtOptimizedLimit()
                 )
             }
             entry("spacer_battery") {
@@ -713,14 +726,59 @@ fun AirPodsSettingsScreen(
                 }
             }
 
-            entry("spacer_dynamic_end_of_charge") { Spacer(modifier = Modifier.height(sectionGap)) }
+            // iOS 27's Battery page opens with a note on battery lifespan. The toggles carry 12 pt of
+            // padding each, so the gaps below keep to iOS's spacing (27.5 pt from the note's last
+            // line to the card, 28 pt from a footer to the next card).
+            entry("apple_battery_intro") {
+                AppleFooter(stringResource(R.string.battery_page_intro), Modifier.padding(top = 7.dp))
+            }
+            entry("spacer_dynamic_end_of_charge") {
+                Spacer(modifier = Modifier.height(if (appleLayout) 8.5.dp else sectionGap))
+            }
             entry("dynamic_end_of_charge") {
+                // As on iOS, turning the limit off asks first and offers to do it only until tomorrow.
+                var confirmOff by remember { mutableStateOf(false) }
                 StyledToggle(
                     label = stringResource(R.string.optimized_charging),
                     description = stringResource(R.string.optimized_charging_description),
                     checked = state.dynamicEndOfCharge,
-                    onCheckedChange = setDynamicEndOfCharge,
+                    onCheckedChange = { on -> if (on) setDynamicEndOfCharge(true) else confirmOff = true },
                     enabled = features[AirPodsFeature.CHARGING]?.canUse == true
+                )
+                if (confirmOff) {
+                    StyledChoiceDialog(
+                        onDismissRequest = { confirmOff = false },
+                        title = stringResource(R.string.optimized_charging),
+                        text = stringResource(R.string.optimized_limit_off_message),
+                        primaryText = stringResource(R.string.turn_off_until_tomorrow),
+                        onPrimary = { confirmOff = false; turnOffDynamicEndOfChargeUntilTomorrow() },
+                        secondaryText = stringResource(R.string.turn_off),
+                        onSecondary = { confirmOff = false; setDynamicEndOfCharge(false) },
+                        dismissText = stringResource(R.string.cancel)
+                    )
+                }
+            }
+            entry("spacer_charging_alerts") { Spacer(modifier = Modifier.height(if (appleLayout) 0.dp else sectionGap)) }
+            entry("charging_alerts") {
+                val context = LocalContext.current
+                var alerts by remember {
+                    mutableStateOf(sharedPreferences.getBoolean(AirPodsService.CHARGING_ALERTS_KEY, true))
+                }
+                // The alerts are notifications, which Android asks to allow; the user decides there.
+                val askNotifications = rememberLauncherForActivityResult(
+                    androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {}
+                StyledToggle(
+                    label = stringResource(R.string.charging_alerts),
+                    description = stringResource(R.string.charging_alerts_description),
+                    checked = alerts,
+                    onCheckedChange = { on ->
+                        alerts = on
+                        sharedPreferences.edit { putBoolean(AirPodsService.CHARGING_ALERTS_KEY, on) }
+                        if (on && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                            android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
                 )
             }
 

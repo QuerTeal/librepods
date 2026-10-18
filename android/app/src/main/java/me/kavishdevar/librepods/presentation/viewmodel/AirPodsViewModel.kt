@@ -705,9 +705,22 @@ class AirPodsViewModel(
     }
 
     fun setDynamicEndOfCharge(enabled: Boolean) {
-        // A choice made here replaces a pending "Charge Fully Now" from the case popup.
-        sharedPreferences.edit { remove(AirPodsService.CHARGE_FULLY_PENDING_KEY) }
+        // A choice made here replaces a pending "Charge Fully Now" from the case popup, and an
+        // earlier "Turn Off Until Tomorrow".
+        sharedPreferences.edit {
+            remove(AirPodsService.CHARGE_FULLY_PENDING_KEY)
+            remove(AirPodsService.OPTIMIZED_LIMIT_RESUME_AT_KEY)
+        }
         setControlCommandBoolean(ControlCommandIdentifiers.DYNAMIC_END_OF_CHARGE, enabled)
+    }
+
+    /** iOS's "Turn Off Until Tomorrow": off now, back on once the day turns (the service sees to it). */
+    fun turnOffDynamicEndOfChargeUntilTomorrow() {
+        setDynamicEndOfCharge(false)
+        if (isDemoMode) return
+        val tomorrow = java.time.LocalDate.now().plusDays(1)
+            .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        sharedPreferences.edit { putLong(AirPodsService.OPTIMIZED_LIMIT_RESUME_AT_KEY, tomorrow) }
     }
 
     private fun loadEq() {

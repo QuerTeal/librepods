@@ -71,6 +71,7 @@ class NativeUiPreviewActivity : ComponentActivity() {
                     else if (intent.getStringExtra("scenario") == "navigation") SettingsNavigationFixture()
                     else if (intent.getStringExtra("scenario") == "companion") CompanionManagementFixture()
                     else if (intent.getStringExtra("scenario") == "battery") BatteryFixture()
+                    else if (intent.getStringExtra("scenario") == "choice") ChoiceDialogFixture()
                     else if (intent.getStringExtra("scenario") == "images") ProductImagesFixture()
                     else if (intent.getStringExtra("scenario") == "audit") UiAuditFixture()
                     else ControlsFixture(design, showDialog) { design = it }
@@ -82,22 +83,59 @@ class NativeUiPreviewActivity : ComponentActivity() {
 
 @Composable
 private fun BatteryFixture() {
-    var sample by rememberSaveable { mutableIntStateOf(0) }
-    val batteries = when (sample) {
+    val activity = androidx.activity.compose.LocalActivity.current
+    var sample by rememberSaveable { mutableIntStateOf(activity?.intent?.getIntExtra("battery_sample", 0) ?: 0) }
+    fun b(component: Int, level: Int, status: Int) = Battery(component, level, status)
+    // 4–7 are the iPadOS 27 recordings' header states (the buds held at the Optimized Charge Limit
+    // in 4–6): both at the limit over AACP, both just under it, one taken out, and none charging.
+    val (batteries, held) = when (sample % 8) {
         1 -> listOf(BatteryComponent.LEFT, BatteryComponent.RIGHT, BatteryComponent.CASE)
-            .map { Battery(it, 0, BatteryStatus.DISCONNECTED) }
+            .map { Battery(it, 0, BatteryStatus.DISCONNECTED) } to false
         2 -> listOf(Battery(BatteryComponent.LEFT, 0, BatteryStatus.NOT_CHARGING),
             Battery(BatteryComponent.RIGHT, 80, BatteryStatus.NOT_CHARGING),
-            Battery(BatteryComponent.CASE, 0, BatteryStatus.CHARGING))
+            Battery(BatteryComponent.CASE, 0, BatteryStatus.CHARGING)) to false
         3 -> listOf(Battery(BatteryComponent.LEFT, -1, BatteryStatus.CHARGING),
             Battery(BatteryComponent.RIGHT, 42, BatteryStatus.NOT_CHARGING),
-            Battery(BatteryComponent.CASE, 255, BatteryStatus.NOT_CHARGING))
-        else -> emptyList()
+            Battery(BatteryComponent.CASE, 255, BatteryStatus.NOT_CHARGING)) to false
+        4 -> listOf(b(BatteryComponent.LEFT, 80, BatteryStatus.OPTIMIZED_CHARGING),
+            b(BatteryComponent.RIGHT, 80, BatteryStatus.OPTIMIZED_CHARGING),
+            b(BatteryComponent.CASE, 83, BatteryStatus.NOT_CHARGING)) to true
+        5 -> listOf(b(BatteryComponent.LEFT, 79, BatteryStatus.CHARGING),
+            b(BatteryComponent.RIGHT, 79, BatteryStatus.CHARGING),
+            b(BatteryComponent.CASE, 83, BatteryStatus.NOT_CHARGING)) to true
+        6 -> listOf(b(BatteryComponent.LEFT, 80, BatteryStatus.OPTIMIZED_CHARGING),
+            b(BatteryComponent.RIGHT, 80, BatteryStatus.NOT_CHARGING),
+            b(BatteryComponent.CASE, 83, BatteryStatus.NOT_CHARGING)) to true
+        7 -> listOf(b(BatteryComponent.LEFT, 80, BatteryStatus.NOT_CHARGING),
+            b(BatteryComponent.RIGHT, 80, BatteryStatus.NOT_CHARGING),
+            b(BatteryComponent.CASE, 83, BatteryStatus.NOT_CHARGING)) to false
+        else -> emptyList<Battery>() to false
     }
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(16.dp)) {
+    val page = if (androidx.compose.foundation.isSystemInDarkTheme()) Color.Black else Color(0xFFF2F2F7)
+    Column(Modifier.fillMaxSize().background(page).statusBarsPadding().padding(16.dp)) {
         Text("배터리 샘플: $sample")
-        BatteryView(batteries, R.drawable.airpods_pro_3_buds, R.drawable.airpods_pro_3_case)
+        BatteryView(batteries, R.drawable.airpods_pro_3_buds, R.drawable.airpods_pro_3_case,
+            optimizedLimitHeld = held)
         StyledButton(onClick = { sample++ }, backdrop = rememberLayerBackdrop()) { Text("배터리 샘플 변경") }
+    }
+}
+
+/** The alert iOS shows before turning off the Optimized Charge Limit, kept open for comparison. */
+@Composable private fun ChoiceDialogFixture() {
+    var picked by rememberSaveable { mutableStateOf("") }
+    val page = if (androidx.compose.foundation.isSystemInDarkTheme()) Color.Black else Color(0xFFF2F2F7)
+    Box(Modifier.fillMaxSize().background(page)) {
+        Text("선택: $picked", Modifier.statusBarsPadding().padding(16.dp))
+        me.kavishdevar.librepods.presentation.components.StyledChoiceDialog(
+            onDismissRequest = { picked = "취소" },
+            title = androidx.compose.ui.res.stringResource(R.string.optimized_charging),
+            text = androidx.compose.ui.res.stringResource(R.string.optimized_limit_off_message),
+            primaryText = androidx.compose.ui.res.stringResource(R.string.turn_off_until_tomorrow),
+            onPrimary = { picked = "내일까지" },
+            secondaryText = androidx.compose.ui.res.stringResource(R.string.turn_off),
+            onSecondary = { picked = "끄기" },
+            dismissText = androidx.compose.ui.res.stringResource(R.string.cancel)
+        )
     }
 }
 

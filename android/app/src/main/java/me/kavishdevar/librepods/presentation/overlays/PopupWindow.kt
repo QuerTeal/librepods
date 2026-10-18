@@ -63,6 +63,8 @@ import me.kavishdevar.librepods.data.AirPodsPro2USBC
 import me.kavishdevar.librepods.data.Battery
 import me.kavishdevar.librepods.data.BatteryComponent
 import me.kavishdevar.librepods.data.BatteryStatus
+import me.kavishdevar.librepods.data.OPTIMIZED_CHARGE_LIMIT
+import me.kavishdevar.librepods.data.isOnCharge
 import me.kavishdevar.librepods.data.hasReportedLevel
 import me.kavishdevar.librepods.data.combinedBudsBattery
 import me.kavishdevar.librepods.presentation.theme.AppFonts
@@ -137,7 +139,6 @@ class PopupWindow(
     private var shownLayout: CardLayout? = null
     private var layoutAnimator: ValueAnimator? = null
 
-    private val textColor = ContextCompat.getColor(this.context, R.color.popup_text)
     /** Every ring and bolt uses this one color, whatever the level or charging state. */
     private val batteryColor = ContextCompat.getColor(this.context, R.color.battery_level)
 
@@ -422,7 +423,7 @@ class PopupWindow(
         val left = batteries.find { it.component == BatteryComponent.LEFT }
         val right = batteries.find { it.component == BatteryComponent.RIGHT }
         // Buds held at the Optimized Charge Limit report that instead of charging; they're still in.
-        return if (left?.status in ON_CHARGE && right?.status in ON_CHARGE) Stage.InCase else Stage.TakenOut
+        return if (left?.isOnCharge() == true && right?.isOnCharge() == true) Stage.InCase else Stage.TakenOut
     }
 
     /**
@@ -481,7 +482,7 @@ class PopupWindow(
         val case = batteries.find { it.component == BatteryComponent.CASE }
         val buds = batteries.filter { it.component == BatteryComponent.LEFT || it.component == BatteryComponent.RIGHT }
         // Both are inside while the popup shows them in the case; otherwise only a bud in the case charges.
-        val inside = if (stage == Stage.InCase) buds else buds.filter { it.status in ON_CHARGE }
+        val inside = if (stage == Stage.InCase) buds else buds.filter { it.isOnCharge() }
         val shown = inside.ifEmpty { listOfNotNull(case) }
         val amber = shown.any { !it.isAvailable() || it.level < FULL_CHARGE_PERCENT }
         return if (amber) CaseLight.Amber else CaseLight.Green
@@ -640,16 +641,16 @@ class PopupWindow(
         // While the buds are held at the Optimized Charge Limit, each one on charge marks it on its
         // ring; one taken out shows a plain ring, as on iPadOS 27.
         val held = charge != OptimizedCharge.None
-        fun limitFor(bud: Battery?) = OPTIMIZED_LIMIT.takeIf { held && bud?.status in ON_CHARGE }
+        fun limitFor(bud: Battery?) = OPTIMIZED_CHARGE_LIMIT.takeIf { held && bud?.isOnCharge() == true }
         leftColumn.bind(left, animate, limitFor(left))
         rightColumn.bind(right, animate, limitFor(right))
         caseColumn.bind(case, animate)
         // The combined reading shows the lower bud, like iOS, and only counts as charging if both are.
         // A bud held at the limit is still on charge, so the bolt stays (as on iOS).
         val combined = batteries.combinedBudsBattery()?.let {
-            if (left?.status in ON_CHARGE && right?.status in ON_CHARGE) it.copy(status = BatteryStatus.CHARGING) else it
+            if (left?.isOnCharge() == true && right?.isOnCharge() == true) it.copy(status = BatteryStatus.CHARGING) else it
         }
-        budsColumn.bind(combined, animate, OPTIMIZED_LIMIT.takeIf { held })
+        budsColumn.bind(combined, animate, OPTIMIZED_CHARGE_LIMIT.takeIf { held })
     }
 
     private fun Battery.isAvailable() = hasReportedLevel()
@@ -770,7 +771,7 @@ class PopupWindow(
             available = reporting
             if (!reporting) level.text = withSymbol("–")
             ring.setCharging(charging, animate)
-            ring.setLevel(percent, batteryColor, textColor, animate, limit = limit.takeIf { reporting })
+            ring.setLevel(percent, batteryColor, animate, limit = limit.takeIf { reporting })
             view.contentDescription = when {
                 !reporting -> context.getString(R.string.popup_battery_unavailable, labelText)
                 charging -> context.getString(R.string.popup_battery_charging, labelText, percent)
@@ -910,9 +911,6 @@ class PopupWindow(
         const val INK_BELOW_BASELINE_DP = 1.4f
         /** The lines' baselines sit this far below their tops, and are moved from there. */
         const val LINE_BASELINE_DP = 20f
-        /** The level AirPods stop at under Optimized Charge Limit. */
-        const val OPTIMIZED_LIMIT = 80
-        val ON_CHARGE = setOf(BatteryStatus.CHARGING, BatteryStatus.OPTIMIZED_CHARGING)
         /** Taking the message or button away eases the card back (iOS easeInOut, 0.3 s). */
         const val LAYOUT_MS = 300L
 

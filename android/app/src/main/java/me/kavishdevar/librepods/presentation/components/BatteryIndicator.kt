@@ -22,18 +22,22 @@ package me.kavishdevar.librepods.presentation.components
 import me.kavishdevar.librepods.presentation.theme.LocalDesignSystem
 import me.kavishdevar.librepods.presentation.theme.DesignSystem
 import me.kavishdevar.librepods.presentation.theme.AppleColors
+import me.kavishdevar.librepods.presentation.theme.AppleShape
 import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,39 +45,54 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.data.BatteryStatus
+import me.kavishdevar.librepods.presentation.components.BatteryRingGeometry.LIMIT_MARK_DEG
+import me.kavishdevar.librepods.presentation.components.BatteryRingGeometry.TICK_INNER_RADIUS
 import me.kavishdevar.librepods.presentation.theme.LibrePodsTheme
-import kotlin.math.cos
-import kotlin.math.min
-import kotlin.math.sin
-import kotlin.math.sqrt
 import me.kavishdevar.librepods.presentation.theme.sfProFamily
+import kotlin.math.cos
+import kotlin.math.sin
 
+/**
+ * A battery ring with its percentage underneath, as in the iOS 27 AirPods page's header: a 35 pt
+ * ring with a 3 pt stroke and a 17 pt grey percentage, a bolt inside while charging. With [limit]
+ * (the buds held at the Optimized Charge Limit) it draws iOS's limit ring, see
+ * [BatteryRingGeometry]. [caseBadge] puts iOS's case badge before the percentage, as with the buds
+ * apart; [prefix] is any other symbol before it.
+ */
 @Composable
 fun BatteryIndicator(
     batteryPercentage: Int,
     status: Int,
     prefix: String = "",
     previousCharging: Boolean = false,
+    limit: Int? = null,
+    caseBadge: Boolean = false,
 ) {
     val isDarkTheme = isSystemInDarkTheme()
-    // iOS 27: a 35 pt ring with a 3 pt stroke, and a 17 pt gray percentage 10 pt below it.
     val apple = LocalDesignSystem.current == DesignSystem.Apple
     val batteryTextColor = if (apple) AppleColors.secondaryLabel() else MaterialTheme.colorScheme.onSurface
     val batteryFillColor = colorResource(R.color.battery_level)
@@ -91,96 +110,53 @@ fun BatteryIndicator(
         modifier = Modifier.padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        // iOS 27 sets the digits' tops 10 pt under the ring (measured from iPadOS 27).
         Box(
-            modifier = Modifier.padding(bottom = if (apple) 10.dp else 4.dp), contentAlignment = Alignment.Center
+            modifier = Modifier.padding(bottom = if (apple) 2.dp else 4.dp), contentAlignment = Alignment.Center
         ) {
             val strokeWidthPx = with(LocalDensity.current) { (if (apple) 3.dp else 4.dp).toPx() }
-            val gapFromCenterPx = with(LocalDensity.current) { 8.sp.toPx() }
-
-            val trackColor = if (isDarkTheme) Color(0xFF272728) else Color(0xFFE3E3E8)
-            val optimizedLimit = 0.8f
-            val progress = batteryPercentage / 100f
+            val trackColor = if (apple) Color(BatteryRingGeometry.TRACK_ARGB)
+                else if (isDarkTheme) Color(0xFF272728) else Color(0xFFE3E3E8)
+            val limitColor = Color(BatteryRingGeometry.LIMIT_ARGB)
 
             Canvas(modifier = Modifier.size(if (apple) 35.dp else 34.dp)) {
-                val startAngle = -90f
-                val stroke = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
                 val inset = strokeWidthPx / 2
-                Rect(
-                    left = inset,
-                    top = inset,
-                    right = size.width - inset,
-                    bottom = size.height - inset
-                )
-                val radius = size.minDimension / 2
+                val arcTopLeft = Offset(inset, inset)
+                val arcSize = Size(size.width - strokeWidthPx, size.height - strokeWidthPx)
+                val round = Stroke(width = strokeWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val sweep = BatteryRingGeometry.fillSweep(batteryPercentage, limit)
+                val radius = arcSize.width / 2
+                fun pointAt(angle: Float, fraction: Float): Offset {
+                    val radians = Math.toRadians(angle.toDouble())
+                    return Offset(center.x + radius * fraction * sin(radians).toFloat(),
+                        center.y - radius * fraction * cos(radians).toFloat())
+                }
 
-                if (status == BatteryStatus.OPTIMIZED_CHARGING) {
-                    drawArc(
-                        color = trackColor,
-                        startAngle = startAngle,
-                        sweepAngle = 360f * optimizedLimit,
-                        useCenter = false,
-                        style = stroke
-                    )
-
-                    val sweep = 360f * min(progress, optimizedLimit)
-                    drawArc(
-                        color = batteryFillColor,
-                        startAngle = startAngle,
-                        sweepAngle = sweep,
-                        useCenter = false,
-                        style = stroke
-                    )
-
-                    // ---- PILL MARKER AT 80% ----
-                    val angleDeg = startAngle + 360f * optimizedLimit
-                    val angleRad = Math.toRadians(angleDeg.toDouble())
-
-                    val arcRadius = radius - strokeWidthPx
-
-                    val outerX = center.x + arcRadius * cos(angleRad).toFloat()
-                    val outerY = center.y + arcRadius * sin(angleRad).toFloat()
-
-                    val dirX = center.x - outerX
-                    val dirY = center.y - outerY
-                    val length = sqrt(dirX * dirX + dirY * dirY)
-
-                    val normX = dirX / length
-                    val normY = dirY / length
-
-                    val startX = outerX - normX * strokeWidthPx / 2
-                    val startY = outerY - normY * strokeWidthPx / 2
-
-                    val endX = center.x - normX * gapFromCenterPx
-                    val endY = center.y - normY * gapFromCenterPx
-
-                    drawLine(
-                        color = if (batteryPercentage >= 80) batteryFillColor else trackColor,
-                        start = Offset(startX, startY),
-                        end = Offset(endX, endY),
-                        strokeWidth = strokeWidthPx,
-                        cap = StrokeCap.Round
-                    )
+                if (limit == null) {
+                    drawArc(trackColor, 0f, 360f, false, arcTopLeft, arcSize, style = Stroke(width = strokeWidthPx))
+                    if (sweep > 0f) drawArc(batteryFillColor, -90f, sweep, false, arcTopLeft, arcSize, style = round)
+                } else if (BatteryRingGeometry.reached(batteryPercentage, limit)) {
+                    // Up to the mark and down the tick in one stroke, so the corner is rounded.
+                    val inner = pointAt(LIMIT_MARK_DEG, TICK_INNER_RADIUS)
+                    val path = Path().apply {
+                        arcTo(Rect(arcTopLeft, arcSize), -90f, sweep, forceMoveTo = true)
+                        lineTo(inner.x, inner.y)
+                    }
+                    drawPath(path, batteryFillColor, style = round)
                 } else {
-                    drawArc(
-                        color = trackColor,
-                        startAngle = 0f,
-                        sweepAngle = 360f,
-                        useCenter = false,
-                        style = stroke
-                    )
-
-                    drawArc(
-                        color = batteryFillColor,
-                        startAngle = startAngle,
-                        sweepAngle = 360f * progress,
-                        useCenter = false,
-                        style = stroke
-                    )
+                    // Grey from the level to the mark and down the tick, the fill over it.
+                    val path = Path().apply {
+                        arcTo(Rect(arcTopLeft, arcSize), -90f + sweep, LIMIT_MARK_DEG - sweep, forceMoveTo = true)
+                        val inner = pointAt(LIMIT_MARK_DEG, TICK_INNER_RADIUS)
+                        lineTo(inner.x, inner.y)
+                    }
+                    drawPath(path, limitColor, style = round)
+                    if (sweep > 0f) drawArc(batteryFillColor, -90f, sweep, false, arcTopLeft, arcSize, style = round)
                 }
             }
 
             Text(
-                text = "\uDBC0\uDEE6", style = TextStyle(
+                text = "􀋦", style = TextStyle(
                     fontSize = 14.sp,
                     fontFamily = sfProFamily,
                     color = batteryFillColor,
@@ -191,14 +167,62 @@ fun BatteryIndicator(
 
         Spacer(modifier = Modifier.height(4.dp))
 
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (caseBadge) {
+                CaseBadge()
+                Spacer(Modifier.width(5.5.dp))
+            }
+            val fontSize = if (apple) 17.sp else 14.sp
+            Text(
+                // As on iOS, a symbol before the percentage (L, R) is smaller and centered on the digits.
+                text = buildAnnotatedString {
+                    if (prefix.isNotEmpty()) {
+                        withStyle(SpanStyle(fontSize = fontSize * SYMBOL_SCALE, baselineShift = BaselineShift(SYMBOL_RAISE))) {
+                            append(prefix)
+                        }
+                        // A space a little narrower than SF Pro's, for iOS's 6.5 pt gap.
+                        withStyle(SpanStyle(letterSpacing = (-0.9).sp)) { append(" ") }
+                    }
+                    append("$batteryPercentage%")
+                },
+                color = batteryTextColor,
+                style = TextStyle(
+                    fontSize = fontSize,
+                    fontFamily = sfProFamily,
+                    textAlign = TextAlign.Center
+                ),
+            )
+        }
+    }
+}
+
+/** iOS 27 sets L and R at 13 pt beside the 17 pt percentage, centered on its cap height. */
+private const val SYMBOL_SCALE = 13f / 17f
+/** Raises the smaller symbol by the difference in half cap heights, as a fraction of its size. */
+private const val SYMBOL_RAISE = (1f - SYMBOL_SCALE) * 0.352f / SYMBOL_SCALE
+
+/**
+ * The case's badge before its percentage in the iOS 27 header with the buds apart: the case with
+ * sound waves (SF Symbol U+101503, 17 × 7 pt) on a small tile, light with a black glyph or near
+ * black with a faint rim and a white glyph (measured from iPadOS 27).
+ */
+@Composable
+private fun CaseBadge() {
+    val dark = isSystemInDarkTheme()
+    val shape = AppleShape(5.dp)
+    val fill = if (dark) listOf(Color(0xFF0B0B0B), Color(0xFF020202)) else listOf(Color(0xFFEEEEEE), Color(0xFFE4E4E4))
+    Box(
+        modifier = Modifier
+            .size(width = 20.dp, height = 19.dp)
+            .clip(shape)
+            .background(Brush.verticalGradient(fill))
+            .then(if (dark) Modifier.border(0.5.dp, Color(0xFF242424), shape) else Modifier),
+        contentAlignment = Alignment.Center
+    ) {
         Text(
-            text = "$prefix $batteryPercentage%",
-            color = batteryTextColor,
-            style = TextStyle(
-                fontSize = if (apple) 17.sp else 14.sp,
-                fontFamily = sfProFamily,
-                textAlign = TextAlign.Center
-            ),
+            text = "􁔃",
+            style = TextStyle(fontSize = 8.5.sp, fontFamily = sfProFamily,
+                color = if (dark) Color.White else Color.Black)
         )
     }
 }
@@ -208,10 +232,11 @@ fun BatteryIndicator(
 fun BatteryIndicatorPreview() {
     LibrePodsTheme(m3eEnabled = false) {
         BatteryIndicator(
-            batteryPercentage = 50,
+            batteryPercentage = 79,
             status = BatteryStatus.OPTIMIZED_CHARGING,
-            prefix = "\uDBC6\uDCE5",
-            previousCharging = false
+            prefix = "􁣥",
+            previousCharging = false,
+            limit = 80
         )
     }
 }

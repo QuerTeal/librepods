@@ -213,3 +213,52 @@ fun StyledAlertDialog(
         )
     }
 }
+
+/**
+ * An alert offering a main action, a second action and cancel, as iOS asks before turning off the
+ * Optimized Charge Limit ("Turn Off Until Tomorrow", "Turn Off", "Cancel"): iOS's stacked pills
+ * with the main action first, One UI's bottom dialog, or Material's alert dialog.
+ */
+@Composable
+fun StyledChoiceDialog(
+    onDismissRequest: () -> Unit,
+    title: String,
+    text: String,
+    primaryText: String,
+    onPrimary: () -> Unit,
+    secondaryText: String,
+    onSecondary: () -> Unit,
+    dismissText: String,
+) {
+    if (LocalOneUI.current) {
+        OneUIDialog(
+            onDismissRequest = onDismissRequest,
+            title = title,
+            message = text,
+            buttons = listOf(
+                OneUIDialogButton(dismissText, onDismissRequest),
+                OneUIDialogButton(secondaryText, onSecondary),
+                OneUIDialogButton(primaryText, onPrimary)
+            )
+        )
+    } else if (LocalDesignSystem.current == DesignSystem.Apple) {
+        AppleAlert(onDismissRequest, title, text, listOf(
+            AppleAlertButton(primaryText, onPrimary, primary = true),
+            AppleAlertButton(secondaryText, onSecondary),
+            AppleAlertButton(dismissText, onDismissRequest)
+        ))
+    } else {
+        AlertDialog(
+            onDismissRequest = onDismissRequest,
+            title = { Text(text = title) },
+            text = { Text(text = text) },
+            confirmButton = {
+                Row {
+                    TextButton(onClick = onSecondary) { Text(text = secondaryText) }
+                    TextButton(onClick = onPrimary) { Text(text = primaryText) }
+                }
+            },
+            dismissButton = { TextButton(onClick = onDismissRequest) { Text(text = dismissText) } }
+        )
+    }
+}

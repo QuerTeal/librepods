@@ -143,6 +143,17 @@
     <string name="optimized_charge_popup_title">Optimized Battery Charging</string>
     <string name="optimized_charge_popup_subtitle">Charging to the recommended limit</string>
     <string name="charge_fully_now">Charge Fully Now</string>
+    <string name="battery_page_intro">AirPods batteries, like all rechargeable batteries, have a limited lifespan and may eventually need to be serviced or recycled.</string>
+    <string name="optimized_limit_off_message">Optimized Charge Limit can slow battery aging.</string>
+    <string name="turn_off_until_tomorrow">Turn Off Until Tomorrow</string>
+    <string name="turn_off">Turn Off</string>
+    <string name="charging_alerts">Charging Alerts</string>
+    <string name="charging_alerts_description">Get alerts when your AirPods battery is low and needs charging, and when your AirPods are fully charged.</string>
+    <string name="charging_alerts_channel">Charging alerts</string>
+    <string name="charging_alert_low_title">AirPods Battery Low</string>
+    <string name="charging_alert_low_text">%1$d%% remaining. Charge your AirPods.</string>
+    <string name="charging_alert_full_title">AirPods Fully Charged</string>
+    <string name="charging_alert_full_text">Your AirPods are fully charged.</string>
 </resources>
  
 

@@ -30,6 +30,9 @@ import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.withScale
+import me.kavishdevar.librepods.presentation.components.BatteryRingGeometry
+import me.kavishdevar.librepods.presentation.components.BatteryRingGeometry.LIMIT_MARK_DEG
+import me.kavishdevar.librepods.presentation.components.BatteryRingGeometry.TICK_INNER_RADIUS
 import me.kavishdevar.librepods.presentation.theme.AppFonts
 import kotlin.math.abs
 import kotlin.math.cos
@@ -40,10 +43,8 @@ import kotlin.math.sin
  * Circular battery gauge used by the connection popup, drawn like iOS 26's: a thin ring over a
  * barely visible track, empty in the middle except for a lightning bolt while charging.
  *
- * While the buds are held at the Optimized Charge Limit it draws iOS's limit ring instead: the
- * track stops at a mark short of the top, where the ring turns inward into a short tick. Below the
- * limit the level fills as usual and the rest up to the mark stays track grey; once the limit is
- * reached the fill runs right up to the mark and down the tick.
+ * While the buds are held at the Optimized Charge Limit it draws iOS's limit ring instead (see
+ * [BatteryRingGeometry]), the part up to the limit in a deeper grey than the track.
  */
 class BatteryRingView @JvmOverloads constructor(
     context: Context,
@@ -56,6 +57,13 @@ class BatteryRingView @JvmOverloads constructor(
     private val tickPath = Path()
 
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        strokeWidth = this@BatteryRingView.strokeWidth
+        color = BatteryRingGeometry.TRACK_ARGB
+    }
+    private val limitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
@@ -87,20 +95,18 @@ class BatteryRingView @JvmOverloads constructor(
     private var boltAnimator: ValueAnimator? = null
 
     /**
-     * Sets the level (0–100) and colors, filling from the previously shown level after [delayMs].
-     * With [limit] (a level, 0–100) it draws the Optimized Charge Limit ring for that limit.
+     * Sets the level (0–100) and fill color, filling from the previously shown level after
+     * [delayMs]. With [limit] (a level, 0–100) it draws the Optimized Charge Limit ring for it.
      */
     fun setLevel(
         level: Int,
         color: Int,
-        trackColor: Int,
         animate: Boolean = true,
         delayMs: Long = 0,
         limit: Int? = null
     ) {
         progressPaint.color = color
         boltPaint.color = color
-        trackPaint.color = ColorUtils.setAlphaComponent(trackColor, TRACK_ALPHA)
         val target = level.coerceIn(0, 100) / 100f
         val targetShape = shapeFor(target, limit)
         levelAnimator?.cancel()
@@ -180,19 +186,19 @@ class BatteryRingView @JvmOverloads constructor(
         val inset = strokeWidth / 2
         bounds.set(inset, inset, width - inset, height - inset)
         val shape = shown
-        // The track: the whole ring, or from the fill up to the limit mark and down the tick.
+        // The track: the whole ring, or from the fill up to the limit mark and down the tick, in
+        // the deeper grey of a limit ring.
         if (shape.tick <= 0f) {
             canvas.drawOval(bounds, trackPaint)
         } else {
-            val trackAlpha = trackPaint.alpha
+            limitPaint.color = ColorUtils.blendARGB(BatteryRingGeometry.TRACK_ARGB, BatteryRingGeometry.LIMIT_ARGB, shape.tick)
             val trackSweep = shape.trackEnd - shape.sweep
-            if (trackSweep > 0f) canvas.drawArc(bounds, -90f + shape.sweep, trackSweep, false, trackPaint)
-            trackPaint.alpha = (trackAlpha * shape.tick * (1f - shape.tickFilled)).toInt()
+            if (trackSweep > 0f) canvas.drawArc(bounds, -90f + shape.sweep, trackSweep, false, limitPaint)
+            limitPaint.alpha = (limitPaint.alpha * shape.tick * (1f - shape.tickFilled)).toInt()
             tickPath.rewind()
             pointAt(shape.trackEnd, 1f) { x, y -> tickPath.moveTo(x, y) }
             appendTick(tickPath, shape.trackEnd, shape.tick)
-            canvas.drawPath(tickPath, trackPaint)
-            trackPaint.alpha = trackAlpha
+            canvas.drawPath(tickPath, limitPaint)
         }
         if (shape.sweep > 0f && shape.tickFilled > 0f) {
             // Turns inward at the mark in the same stroke, so the corner is rounded.
@@ -256,15 +262,6 @@ class BatteryRingView @JvmOverloads constructor(
         const val BOLT_OUT_MS = 200L
         /** Measured from iPadOS 27: a 2.6 pt stroke on a 35.3 pt ring. */
         const val STROKE_DP = 2.6f
-        /**
-         * Where the Optimized Charge Limit mark sits, in degrees clockwise from the top. iOS puts it
-         * here for the 80% limit rather than at 80% of the turn (measured from iPadOS 27).
-         */
-        const val LIMIT_MARK_DEG = 313f
-        /** The tick runs from the ring's middle in to this fraction of its radius. */
-        const val TICK_INNER_RADIUS = 0.57f
-        /** The track is nearly invisible, as on iOS 26. */
-        const val TRACK_ALPHA = 0x0F
         val popInterpolator = OvershootInterpolator(2.2f)
     }
 }

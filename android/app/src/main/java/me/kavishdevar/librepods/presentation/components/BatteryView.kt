@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -55,7 +56,11 @@ import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.data.Battery
 import me.kavishdevar.librepods.data.BatteryComponent
 import me.kavishdevar.librepods.data.BatteryStatus
+import me.kavishdevar.librepods.data.OPTIMIZED_CHARGE_LIMIT
 import me.kavishdevar.librepods.data.hasReportedLevel
+import me.kavishdevar.librepods.data.isOnCharge
+import me.kavishdevar.librepods.presentation.theme.DesignSystem
+import me.kavishdevar.librepods.presentation.theme.LocalDesignSystem
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.math.roundToInt
 
@@ -65,13 +70,22 @@ fun BatteryView(
     budsRes: Int,
     caseRes: Int,
     leftBudsRes: Int = R.drawable.airpods_pro_3_left,
-    rightBudsRes: Int = R.drawable.airpods_pro_3_right
+    rightBudsRes: Int = R.drawable.airpods_pro_3_right,
+    /** The buds are held at the Optimized Charge Limit; each one on charge marks it on its ring. */
+    optimizedLimitHeld: Boolean = false
 ) {
+    val apple = LocalDesignSystem.current == DesignSystem.Apple
     val left = batteryList.find { it.component == BatteryComponent.LEFT }?.takeIf { it.hasReportedLevel() }
     val right = batteryList.find { it.component == BatteryComponent.RIGHT }?.takeIf { it.hasReportedLevel() }
     val case = batteryList.find { it.component == BatteryComponent.CASE }?.takeIf { it.hasReportedLevel() }
     val singleDisplayed = left != null && right != null && left.status == right.status &&
         (left.level - right.level) in -3..3
+
+    if (apple) {
+        AppleBatteryHeader(left, right, case, singleDisplayed, budsRes, caseRes, leftBudsRes, rightBudsRes,
+            optimizedLimitHeld)
+        return
+    }
 
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         BoxWithConstraints(Modifier.widthIn(max = 500.dp).fillMaxWidth()) {
@@ -87,7 +101,10 @@ fun BatteryView(
                             imageBandHeight, budImageHeight)
                         Spacer(Modifier.height(12.dp))
                         if (singleDisplayed) {
-                            BatteryIndicator(left!!.level.coerceAtMost(right!!.level), left.status)
+                            BatteryIndicator(left!!.level.coerceAtMost(right!!.level), left.status,
+                                limit = OPTIMIZED_CHARGE_LIMIT.takeIf {
+                                    optimizedLimitHeld && left.isOnCharge() && right.isOnCharge()
+                                })
                         } else {
                             UnavailableBattery()
                         }
@@ -105,7 +122,8 @@ fun BatteryView(
                                     imageBandHeight, budImageHeight)
                                 Spacer(Modifier.height(12.dp))
                                 BatteryIndicator(battery.level, battery.status,
-                                    if (isLeft) "\uDBC6\uDCE5" else "\uDBC6\uDCE8")
+                                    if (isLeft) "\uDBC6\uDCE5" else "\uDBC6\uDCE8",
+                                    limit = OPTIMIZED_CHARGE_LIMIT.takeIf { optimizedLimitHeld && battery.isOnCharge() })
                             }
                         }
                     }
@@ -120,10 +138,12 @@ fun BatteryView(
                     Spacer(Modifier.height(12.dp))
 
                     if (case != null) {
+                        // With the buds apart iOS 27 marks the case's percentage with its badge.
                         BatteryIndicator(
                             case.level,
                             case.status,
-                            prefix = if (!singleDisplayed) "\uDBC3\uDE6C" else ""
+                            prefix = if (!singleDisplayed && !apple) "\uDBC3\uDE6C" else "",
+                            caseBadge = !singleDisplayed && apple
                         )
                     } else {
                         UnavailableBattery()
@@ -134,10 +154,107 @@ fun BatteryView(
     }
 }
 
+/**
+ * The iOS 27 AirPods page header at iOS's own sizes, centered (measured from iPadOS 27 at 1 pt =
+ * 1 dp): the case render, 100 pt tall, over its ring 66 pt right of center, and the buds, 62.5 pt
+ * tall, over theirs 95 pt left of center, or each bud over its own ring once they're apart (L at
+ * −118.5, R at −50.75). iOS switches between the two at once, without animating.
+ */
+@Composable
+private fun AppleBatteryHeader(
+    left: Battery?,
+    right: Battery?,
+    case: Battery?,
+    together: Boolean,
+    budsRes: Int,
+    caseRes: Int,
+    leftRes: Int,
+    rightRes: Int,
+    held: Boolean
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(APPLE_HEADER_HEIGHT)) {
+        val center = maxWidth / 2
+        val caseX = center + 66.dp
+        // Each indicator is a 35 pt ring inside 4 pt of padding, so its top sits this far above
+        // the ring's centre.
+        val indicatorTop = APPLE_RING_Y - 17.5.dp - 4.dp
+        val budTop = APPLE_RING_Y - 46.75.dp - 62.5.dp
+
+        ProductImage(caseRes, stringResource(R.string.case_alt), 100.dp,
+            Modifier.centeredAt(caseX, APPLE_RING_Y - 28.25.dp - 100.dp))
+        Box(Modifier.centeredAt(caseX, indicatorTop)) {
+            // With the buds apart iOS 27 marks the case's percentage with its badge.
+            if (case != null) BatteryIndicator(case.level, case.status, caseBadge = !together)
+            else UnavailableBattery()
+        }
+
+        if (together || (left == null && right == null)) {
+            val budsX = center - 95.dp
+            ProductImage(budsRes, stringResource(R.string.buds), 62.5.dp, Modifier.centeredAt(budsX, budTop))
+            Box(Modifier.centeredAt(budsX, indicatorTop)) {
+                if (together) {
+                    BatteryIndicator(left!!.level.coerceAtMost(right!!.level), left.status,
+                        limit = OPTIMIZED_CHARGE_LIMIT.takeIf { held && left.isOnCharge() && right.isOnCharge() })
+                } else {
+                    UnavailableBattery()
+                }
+            }
+        } else {
+            for (battery in listOfNotNull(left, right)) {
+                val isLeft = battery.component == BatteryComponent.LEFT
+                ProductImage(if (isLeft) leftRes else rightRes,
+                    stringResource(if (isLeft) R.string.left else R.string.right) + " " + stringResource(R.string.buds),
+                    62.5.dp, Modifier.centeredAt(center + if (isLeft) (-118).dp else (-51).dp, budTop))
+                Box(Modifier.centeredAt(center + if (isLeft) (-118.5).dp else (-50.75).dp, indicatorTop)) {
+                    BatteryIndicator(battery.level, battery.status,
+                        if (isLeft) "\uDBC6\uDCE5" else "\uDBC6\uDCE8",
+                        limit = OPTIMIZED_CHARGE_LIMIT.takeIf { held && battery.isOnCharge() })
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The ring's centre in the Apple header. The case render's top is 128.25 pt above it, which puts
+ * it 60 pt under the page title's centre as on iOS.
+ */
+private val APPLE_RING_Y = 182.25.dp
+/** Ends 44.25 pt under the ring, so the next row starts 76.25 pt under it as on iOS. */
+private val APPLE_HEADER_HEIGHT = APPLE_RING_Y + 44.25.dp
+
+/** Places this with its horizontal centre at [x] and its top at [top] within the parent. */
+private fun Modifier.centeredAt(x: Dp, top: Dp) = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+    layout(placeable.width, placeable.height) {
+        placeable.place(x.roundToPx() - placeable.width / 2, top.roundToPx())
+    }
+}
+
+@Composable
+private fun ProductImage(resource: Int, description: String, height: Dp, modifier: Modifier = Modifier) {
+    val painter = rememberProductPainter(resource)
+    Image(painter = painter, contentDescription = description,
+        modifier = modifier.size(
+            width = height * (painter.intrinsicSize.width / painter.intrinsicSize.height),
+            height = height))
+}
+
 @Composable
 private fun BatteryProductImage(resource: Int, description: String, bandHeight: Dp, imageHeight: Dp) {
+    val painter = rememberProductPainter(resource)
+    Box(Modifier.fillMaxWidth().height(bandHeight), contentAlignment = Alignment.Center) {
+        Image(painter = painter, contentDescription = description,
+            modifier = Modifier.size(
+                width = imageHeight * (painter.intrinsicSize.width / painter.intrinsicSize.height),
+                height = imageHeight))
+    }
+}
+
+@Composable
+private fun rememberProductPainter(resource: Int): BitmapPainter {
     val bitmap = ImageBitmap.imageResource(resource)
-    val painter = remember(bitmap, resource) {
+    return remember(bitmap, resource) {
         // Visible bounds plus a two-pixel margin; trim only the known asset padding.
         val crop = when (resource) {
             R.drawable.airpods_pro_3_buds -> intArrayOf(72, 95, 178, 130)
@@ -157,12 +274,6 @@ private fun BatteryProductImage(resource: Int, description: String, bandHeight: 
         BitmapPainter(bitmap,
             srcOffset = IntOffset((crop[0] * scale).roundToInt(), (crop[1] * scale).roundToInt()),
             srcSize = IntSize((crop[2] * scale).roundToInt(), (crop[3] * scale).roundToInt()))
-    }
-    Box(Modifier.fillMaxWidth().height(bandHeight), contentAlignment = Alignment.Center) {
-        Image(painter = painter, contentDescription = description,
-            modifier = Modifier.size(
-                width = imageHeight * (painter.intrinsicSize.width / painter.intrinsicSize.height),
-                height = imageHeight))
     }
 }
 

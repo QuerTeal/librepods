@@ -124,6 +124,8 @@ import me.kavishdevar.librepods.data.Capability
 import me.kavishdevar.librepods.data.CustomEq
 import me.kavishdevar.librepods.data.HealthConnectHeartRate
 import me.kavishdevar.librepods.data.hasReportedLevel
+import me.kavishdevar.librepods.data.heldAtOptimizedLimit
+import me.kavishdevar.librepods.data.isOnCharge
 import me.kavishdevar.librepods.data.HeartRateMonitor
 import me.kavishdevar.librepods.data.HeartRateStatus
 import me.kavishdevar.librepods.data.RecordingMonitor
@@ -307,15 +309,18 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         private const val HANDSHAKE_RESENDS = 4
         const val CHARGE_FULLY_PENDING_KEY = "charge_fully_pending"
         private const val OPTIMIZED_LIMIT_SEEN_KEY = "optimized_charge_limit_seen"
-        /**
-         * The buds hold at about 80 % under the Optimized Charge Limit, drifting a few percent under
-         * it between top-ups (77 % seen while held); iOS then rings the level up to the limit mark.
-         */
-        val OPTIMIZED_LIMIT_RANGE = 70..84
         const val HEART_RATE_ALERT_KEY = "heart_rate_alert"
         const val HEART_RATE_ALERT_THRESHOLD_KEY = "heart_rate_alert_threshold"
         private const val HEART_RATE_ALERT_CHANNEL = "heart_rate_alert"
         private const val HEART_RATE_ALERT_ID = 41
+        /** When the Optimized Charge Limit, turned off "until tomorrow", comes back on (epoch ms). */
+        const val OPTIMIZED_LIMIT_RESUME_AT_KEY = "optimized_charge_limit_resume_at"
+        /** Battery low and fully charged notifications, on by default as on iOS. */
+        const val CHARGING_ALERTS_KEY = "charging_alerts"
+        private const val CHARGING_ALERTS_CHANNEL = "charging_alerts"
+        private const val CHARGING_ALERT_ID = 42
+        /** Levels the buds in use are warned at, once each until they charge again. */
+        private val LOW_BATTERY_ALERT_LEVELS = listOf(20, 10)
     }
 
     private val bleStatusListener = object : BLEManager.AirPodsStatusListener {
@@ -1938,15 +1943,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             AACPManager.Companion.ControlCommandIdentifiers.DYNAMIC_END_OF_CHARGE)?.value?.firstOrNull()
         val limitOn = reported?.let { it == 0x01.toByte() } ?: sharedPreferences.getBoolean(OPTIMIZED_LIMIT_SEEN_KEY, false)
         if (!limitOn) return PopupWindow.OptimizedCharge.None
-        val onCharge = batteryNotification.getBattery().filter {
-            it.component != BatteryComponent.CASE && it.hasReportedLevel() &&
-                (it.status == BatteryStatus.CHARGING || it.status == BatteryStatus.OPTIMIZED_CHARGING)
-        }
-        val held = onCharge.isNotEmpty() && onCharge.all {
-            it.status == BatteryStatus.OPTIMIZED_CHARGING || it.level in OPTIMIZED_LIMIT_RANGE
-        }
         return when {
-            !held -> PopupWindow.OptimizedCharge.None
+            !batteryNotification.getBattery().heldAtOptimizedLimit() -> PopupWindow.OptimizedCharge.None
             connectionCoordinator.state.phase == ControlConnectionPhase.READY -> PopupWindow.OptimizedCharge.MessageAndButton
             else -> PopupWindow.OptimizedCharge.Message
         }
@@ -1965,8 +1963,17 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     private fun restoreOptimizedChargeLimitIfDone() {
-        if (!sharedPreferences.getBoolean(CHARGE_FULLY_PENDING_KEY, false)) return
         if (connectionCoordinator.state.phase != ControlConnectionPhase.READY) return
+        // Turned off "until tomorrow" in Settings: back on once the day has turned.
+        val resumeAt = sharedPreferences.getLong(OPTIMIZED_LIMIT_RESUME_AT_KEY, 0L)
+        if (resumeAt > 0L && System.currentTimeMillis() >= resumeAt) {
+            if (aacpManager.sendControlCommand(AACPManager.Companion.ControlCommandIdentifiers.DYNAMIC_END_OF_CHARGE.value, byteArrayOf(0x01))) {
+                sharedPreferences.edit { remove(OPTIMIZED_LIMIT_RESUME_AT_KEY) }
+                Log.i(TAG, "Optimized Charge Limit back on (it was off until today)")
+            }
+            return
+        }
+        if (!sharedPreferences.getBoolean(CHARGE_FULLY_PENDING_KEY, false)) return
         val buds = batteryNotification.getBattery().filter { it.component != BatteryComponent.CASE }
         val full = buds.size == 2 && buds.all { it.hasReportedLevel() && it.level >= 100 }
         val takenOut = currentEarStatus().any { it == 0x00.toByte() || it == 0x01.toByte() }
@@ -2302,6 +2309,63 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         updateBatteryWidget()
         sendBatteryBroadcast()
         sendBatteryNotification()
+        checkChargingAlerts()
+    }
+
+    /** Low levels already warned about while the buds are in use; cleared once they charge. */
+    private val lowBatteryAlerted = mutableSetOf<Int>()
+    private var fullChargeAlerted = false
+
+    /**
+     * Charging Alerts, as on iOS: tells when the buds in use run low (at 20% and again at 10%) and
+     * when the buds charging in the case are full. Only from the AirPods' own reports while they
+     * are connected here, so a stale reading never raises one.
+     */
+    private fun checkChargingAlerts() {
+        if (connectionCoordinator.state.phase != ControlConnectionPhase.READY) return
+        val buds = batteryNotification.getBattery()
+            .filter { it.component != BatteryComponent.CASE && it.hasReportedLevel() }
+        if (buds.isEmpty()) return
+        val inUse = buds.filterNot { it.isOnCharge() }
+        if (inUse.isEmpty()) lowBatteryAlerted.clear()
+        val lowest = inUse.minOfOrNull { it.level }
+        if (lowest != null) {
+            lowBatteryAlerted.removeAll { lowest > it + 5 }
+            val level = LOW_BATTERY_ALERT_LEVELS.filter { lowest <= it && it !in lowBatteryAlerted }.minOrNull()
+            if (level != null) {
+                lowBatteryAlerted += LOW_BATTERY_ALERT_LEVELS.filter { it >= level }
+                postChargingAlert(getString(R.string.charging_alert_low_title), getString(R.string.charging_alert_low_text, lowest))
+            }
+        }
+        val full = buds.size == 2 && buds.all { it.isOnCharge() && it.level >= 100 }
+        if (full && !fullChargeAlerted) {
+            fullChargeAlerted = true
+            postChargingAlert(getString(R.string.charging_alert_full_title), getString(R.string.charging_alert_full_text))
+        } else if (buds.any { !it.isOnCharge() || it.level < 95 }) {
+            fullChargeAlerted = false
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    private fun postChargingAlert(title: String, text: String) {
+        if (!sharedPreferences.getBoolean(CHARGING_ALERTS_KEY, true)) return
+        Log.i(TAG, "Charging alert: $title")
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val notificationManager = getSystemService(NotificationManager::class.java)
+        notificationManager.createNotificationChannel(NotificationChannel(
+            CHARGING_ALERTS_CHANNEL, getString(R.string.charging_alerts_channel), NotificationManager.IMPORTANCE_DEFAULT
+        ))
+        val open = PendingIntent.getActivity(this, 0,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        notificationManager.notify(CHARGING_ALERT_ID, NotificationCompat.Builder(this, CHARGING_ALERTS_CHANNEL)
+            .setSmallIcon(R.drawable.airpods)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .build())
     }
 
     /**

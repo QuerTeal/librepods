@@ -279,7 +279,7 @@
     <string name="subject">제목</string>
     <string name="describe_your_issue">문제를 설명해 주십시오</string>
     <string name="optimized_charging">최적화된 충전 한도</string>
-    <string name="optimized_charging_description">AirPods은 사용자의 일일 사용 패턴을 학습하여 최적화된 한도까지만 충전할 때와 완전히 충전을 허용할 때를 결정할 수 있습니다. 이 한도는 사용자의 일일 사용 패턴에 맞춰 조정되며, 장기적으로 배터리 수명을 보존하는 데 도움이 됩니다.\n지원되지 않는 AirPods이나 이전 펌웨어 버전의 AirPods에서는 이 설정이 적용되지 않을 수 있습니다.</string>
+    <string name="optimized_charging_description">AirPods이(가) 사용자의 일일 사용 시간을 학습하여 최적화된 한도까지만 충전할 때와 완전히 충전을 허용할 때를 결정할 수 있습니다. 이 한도는 사용자의 일일 사용 시간에 맞춰 조정되며, 장기적으로 배터리 수명을 보존하는 데 도움이 됩니다.</string>
     <string name="enable_app_in_xposed_or_update_device">계속하려면 기기를 업데이트하거나 Xposed에서 LibrePods 앱을 활성화한 다음 앱을 다시 여십시오.</string>
     <string name="play_foss_premium_banner">결제 오류로 인해 프리미엄 액세스가 %1$d일 후 만료됩니다. 이미 앱을 업그레이드한 경우 이 메시지를 클릭하여 billing@kavish.xyz로 이메일을 보내 액세스를 복원하거나 확인하십시오. 불편을 드려 죄송합니다.</string>
     <string name="custom">사용자 설정</string>
