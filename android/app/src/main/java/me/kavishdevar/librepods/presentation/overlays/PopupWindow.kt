@@ -133,6 +133,13 @@ class PopupWindow(
     private val optimizedSubtitle: TextView = root.findViewById(R.id.optimized_subtitle)
     private val chargeFullyButton: TextView = root.findViewById(R.id.charge_fully)
     private var optimizedShown = OptimizedCharge.None
+    /** Until then the card leaves out the Optimized Charge Limit message (see [open]). */
+    private var optimizedRevealAt = 0L
+    private val revealOptimized = Runnable { refreshOptimized() }
+
+    /** The message to show now: none while the card is still holding it back. */
+    private fun shownOptimizedCharge(): OptimizedCharge =
+        if (android.os.SystemClock.uptimeMillis() < optimizedRevealAt) OptimizedCharge.None else optimizedCharge()
     /** Whether the card is sized for the buds apart, whose render is a little taller. */
     private var sizedForApart = false
     /** What the card shows now, possibly partway to [targetLayout]. */
@@ -243,8 +250,16 @@ class PopupWindow(
         earStatus: ByteArray? = null
     ) = open(name, batteryNotification.getBattery(), earStatus)
 
-    fun open(name: String, batteries: List<Battery>, earStatus: ByteArray? = null) {
+    /**
+     * [revealOptimizedAfterMs]: as on iOS the card first shows the levels and the Optimized Charge
+     * Limit message joins once the AirPods have connected; opened at the moment they connect,
+     * the card holds the message back this long so it follows the same order.
+     */
+    fun open(name: String, batteries: List<Battery>, earStatus: ByteArray? = null, revealOptimizedAfterMs: Long = 0L) {
         if (isShowing || isClosing) return
+        optimizedRevealAt = android.os.SystemClock.uptimeMillis() + revealOptimizedAfterMs
+        autoCloseHandler.removeCallbacks(revealOptimized)
+        if (revealOptimizedAfterMs > 0) autoCloseHandler.postDelayed(revealOptimized, revealOptimizedAfterMs)
         try {
             nameView.text = name
             card.accessibilityPaneTitle = name
@@ -290,17 +305,15 @@ class PopupWindow(
             if (fade) fadeToStage(newStage) else applyStage(newStage)
         }
         showCaseLight(resolveCaseLight())
-        val charge = optimizedCharge()
-        bindBatteries(animate, charge)
-        showOptimized(charge, animate)
+        bindBatteries(animate, optimizedCharge())
+        showOptimized(shownOptimizedCharge(), animate)
     }
 
     /** Catches up with the Optimized Charge Limit, e.g. once the AirPods connect or report it. */
     fun refreshOptimized() {
         if (!isShowing || isClosing) return
-        val charge = optimizedCharge()
-        bindBatteries(animate = true, charge)
-        showOptimized(charge, animate = true)
+        bindBatteries(animate = true, optimizedCharge())
+        showOptimized(shownOptimizedCharge(), animate = true)
     }
 
     /**
@@ -484,7 +497,11 @@ class PopupWindow(
         // Both are inside while the popup shows them in the case; otherwise only a bud in the case charges.
         val inside = if (stage == Stage.InCase) buds else buds.filter { it.isOnCharge() }
         val shown = inside.ifEmpty { listOfNotNull(case) }
-        val amber = shown.any { !it.isAvailable() || it.level < FULL_CHARGE_PERCENT }
+        // Buds held at the Optimized Charge Limit count as charged: iPadOS 27 shows the light green
+        // with them at 80 % (recordings of 2026-10-17, light and dark).
+        val held = optimizedCharge() != OptimizedCharge.None
+        val amber = shown.any { !it.isAvailable() ||
+            (it.level < FULL_CHARGE_PERCENT && !(held && it.component != BatteryComponent.CASE && it.isOnCharge())) }
         return if (amber) CaseLight.Amber else CaseLight.Green
     }
 

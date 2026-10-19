@@ -313,6 +313,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         const val HEART_RATE_ALERT_THRESHOLD_KEY = "heart_rate_alert_threshold"
         /** Measure heart rate whenever the AirPods are worn; off by default. */
         const val HEART_RATE_AUTO_KEY = "heart_rate_auto"
+        /** A popup opened by the AirPods connecting shows the Optimized Charge Limit message this much later. */
+        private const val LINK_POPUP_OPTIMIZED_DELAY_MS = 900L
         private const val HEART_RATE_ALERT_CHANNEL = "heart_rate_alert"
         private const val HEART_RATE_ALERT_ID = 41
         /** When the Optimized Charge Limit, turned off "until tomorrow", comes back on (epoch ms). */
@@ -1409,7 +1411,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             if (budsSeatedInCase) {
                 Log.i(TAG, "Lid open: AirPods connected with both buds in the case")
                 if (popupScreenGate.onLidOpened(getSystemService(PowerManager::class.java).isInteractive, SystemClock.elapsedRealtime()))
-                    showLidPopup()
+                    showLidPopup(revealOptimizedAfterMs = LINK_POPUP_OPTIMIZED_DELAY_MS)
             }
         }
         if (automaticConnectionGuard.paused) {
@@ -1886,6 +1888,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private var otherHostOnAirPodsMillis = 0L
     /** Why the current (or last) control session was started. */
     private var sessionIntent: ConnectionIntent? = null
+    /** The current (or last) control session's socket reached the AirPods. */
+    private var sessionSocketConnected = false
 
     /** When a control session this phone started after the lid closed became ready. */
     private var caseReopenReadyMillis = 0L
@@ -1901,10 +1905,12 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         // Dropped right after another device joined: that device took them, whatever the buds last said.
         val joinedByOther = now - otherHostOnAirPodsMillis < 30_000L
         val notTheLid = budsSeatedInCase && hciReason >= 0 && hciReason != 0x13
-        // Without a reason: lost again soon after this phone reached for them once the lid had
-        // closed, with the buds still seated, is the AirPods going back to the device that has them.
+        // Without a reason: lost again within seconds of this phone reaching for them once the lid
+        // had closed, with the buds still seated, is the AirPods going back to the device that has
+        // them. Later it is just the lid closing again (a 90 s window paused a close 40 s after an
+        // opening on 2026-10-20); another device taking them shows up in their device list.
         val pingPong = budsSeatedInCase && hciReason < 0 && sessionIntent == ConnectionIntent.CASE_REOPEN &&
-            now - caseReopenReadyMillis < 90_000L
+            now - caseReopenReadyMillis < 10_000L
         val handedOff = joinedByOther || notTheLid || pingPong
         if (handedOff) {
             Log.i(TAG, "Link lost to another device (joined=$joinedByOther reason=$hciReason pingPong=$pingPong), not the lid")
@@ -1930,7 +1936,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
      * The AirPods often don't reach back for this phone when their lid opens again, and their
      * lid-open advertisement may not arrive (seen 2026-10-19, screen on or off). They do answer
      * this phone reaching for them while the lid is open, so after the lid closes on them, try
-     * them every 8 s for the first 90 s and every 20 s until 10 min have passed. A closed case just
+     * them every 3 s for the first 2 min, every 8 s until 5 min, every 20 s until 10 min and every
+     * 30 s after that, so the popup comes up soon after the lid opens. A closed case just
      * fails the attempt. Stops on a new link, a pause, or another device having them.
      */
     private fun watchForCaseReopen() {
@@ -1939,8 +1946,12 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             val started = SystemClock.elapsedRealtime()
             while (true) {
                 val elapsed = SystemClock.elapsedRealtime() - started
-                if (elapsed > 10 * 60_000L) break
-                delay(if (elapsed < 90_000L) 8_000L else 20_000L)
+                delay(when {
+                    elapsed < 2 * 60_000L -> 3_000L
+                    elapsed < 5 * 60_000L -> 8_000L
+                    elapsed < 10 * 60_000L -> 20_000L
+                    else -> 30_000L
+                })
                 if (!automaticConnectionGuard.closedByLid || serviceDestroyed) break
                 if (connectionCoordinator.state.phase != ControlConnectionPhase.IDLE) continue
                 val adapter = getSystemService(BluetoothManager::class.java).adapter ?: break
@@ -2029,18 +2040,19 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         if (popupScreenGate.onUserVisible(SystemClock.elapsedRealtime())) showLidPopup()
     }
 
-    private fun showLidPopup() {
+    private fun showLidPopup(revealOptimizedAfterMs: Long = 0L) {
         showPopup(
             this,
             getSharedPreferences("settings", MODE_PRIVATE).getString("name", "AirPods Pro") ?: "AirPods",
-            requestedAt = SystemClock.elapsedRealtime()
+            requestedAt = SystemClock.elapsedRealtime(),
+            revealOptimizedAfterMs = revealOptimizedAfterMs
         )
     }
 
     var popupShown = false
         private set
     private var popupWindow: PopupWindow? = null
-    fun showPopup(service: Service, name: String, requestedAt: Long? = null) {
+    fun showPopup(service: Service, name: String, requestedAt: Long? = null, revealOptimizedAfterMs: Long = 0L) {
         serviceScope.launch {
             if (serviceDestroyed || !sharedPreferences.getBoolean("show_bottom_sheet_popup", true)) return@launch
             if (!Settings.canDrawOverlays(service)) {
@@ -2063,7 +2075,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             }, model = airpodsInstance?.model,
                 optimizedCharge = ::optimizedChargeState, onChargeFully = ::chargeFullyNow)
             popupWindow = created
-            created.open(name, batteryNotification, earStatus)
+            created.open(name, batteryNotification.getBattery(), earStatus, revealOptimizedAfterMs)
             popupShown = created.isOpen
             requestedAt?.let { Log.i(TAG, "Popup added ${SystemClock.elapsedRealtime() - it}ms after the lid event") }
         }
@@ -3318,13 +3330,17 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             val session = connectionCoordinator.begin(device.address, manual) ?: return@launch
             sessionIntent = origin
             firstEarStatusOfSession = true
+            sessionSocketConnected = false
             controlConnectionRequests++
             if (manual) sharedPreferences.edit { putBoolean("control_manually_disconnected", false) }
             retryJob?.cancel()
             retryJob = null
             _controlConnectionState.value = connectionCoordinator.state
             val startedAt = SystemClock.elapsedRealtime()
-            if (origin == ConnectionIntent.ADVERTISEMENT || origin == ConnectionIntent.CASE_REOPEN) connectAudio(this@AirPodsService, device, origin)
+            // After the lid closed this phone keeps trying AirPods that are mostly still in a closed
+            // case: their audio is asked for only once the socket reaches them, since every failed
+            // audio request makes One UI show a "can't connect" toast.
+            if (origin == ConnectionIntent.ADVERTISEMENT) connectAudio(this@AirPodsService, device, origin)
             sessionJob = launch {
                 var socket: BluetoothSocket? = null
                 var failureReason = "Control connection ended"
@@ -3349,6 +3365,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         deadline.close()
                     }
                     if (!connectionCoordinator.initializing(session)) return@launch
+                    sessionSocketConnected = true
+                    if (origin == ConnectionIntent.CASE_REOPEN) connectAudio(this@AirPodsService, device, origin)
                     this@AirPodsService.device = device
                     BluetoothConnectionManager.publishSocket(created)
                     _controlConnectionState.value = connectionCoordinator.state
@@ -3568,6 +3586,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             setPackage(packageName)
         })
         if (blocked || serviceDestroyed || automaticConnectionGuard.paused) return
+        // A try at AirPods whose case is still closed just fails; the case-reopen watcher paces
+        // the next one, and a backed-off retry here would hold it off for up to 30 s.
+        if (sessionIntent == ConnectionIntent.CASE_REOPEN && !sessionSocketConnected &&
+            automaticConnectionGuard.closedByLid) return
         scheduleControlRetry(adapter, target)
     }
 
