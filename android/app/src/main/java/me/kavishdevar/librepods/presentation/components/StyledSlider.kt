@@ -549,13 +549,16 @@ fun StyledSlider(
                                         )
                                     }
                                     if (valueText != null) {
-                                        Text(
-                                            text = valueText(value),
-                                            style = TextStyle(fontSize = 17.sp, fontFamily = sfProFamily,
-                                                color = me.kavishdevar.librepods.presentation.theme.AppleColors.secondaryLabel()),
-                                            maxLines = 1,
-                                            modifier = Modifier.padding(start = 6.dp)
-                                        )
+                                        val valueStyle = TextStyle(fontSize = 17.sp, fontFamily = sfProFamily,
+                                            color = me.kavishdevar.librepods.presentation.theme.AppleColors.secondaryLabel())
+                                        // As wide as the longest value, so the track doesn't move while dragging.
+                                        Box(Modifier.padding(start = 6.dp), contentAlignment = Alignment.CenterEnd) {
+                                            Text(valueText(valueRange.endInclusive), style = valueStyle, maxLines = 1,
+                                                modifier = Modifier.graphicsLayer { alpha = 0f })
+                                            Text(valueText(valueRange.start), style = valueStyle, maxLines = 1,
+                                                modifier = Modifier.graphicsLayer { alpha = 0f })
+                                            Text(valueText(value), style = valueStyle, maxLines = 1)
+                                        }
                                     }
                                     if (endIcon != null) {
                                         Text(
@@ -634,8 +637,10 @@ fun StyledSlider(
                                 translationX =
                                     (startOffset + fraction * trackWidthState.floatValue - size.width / 2f)
                                         .fastCoerceIn(
-                                            startOffset - size.width / 4f,
-                                            startOffset + trackWidthState.floatValue - size.width * 3f / 4f
+                                            // With a value label the knob stays on the track, clear of the label.
+                                            if (valueText != null) startOffset else startOffset - size.width / 4f,
+                                            if (valueText != null) startOffset + trackWidthState.floatValue - size.width
+                                            else startOffset + trackWidthState.floatValue - size.width * 3f / 4f
                                         )
                                 translationY =
                                     if (startLabel != null || endLabel != null) trackPositionState.floatValue + with(

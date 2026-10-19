@@ -112,6 +112,8 @@ import me.kavishdevar.librepods.presentation.components.StyledIconButton
 import me.kavishdevar.librepods.presentation.components.StyledInputField
 import me.kavishdevar.librepods.presentation.components.StyledList
 import me.kavishdevar.librepods.presentation.components.StyledListItem
+import me.kavishdevar.librepods.presentation.components.PageTopSpacer
+import me.kavishdevar.librepods.presentation.components.SectionSpacer
 import me.kavishdevar.librepods.presentation.components.StyledSlider
 import me.kavishdevar.librepods.presentation.components.StyledToggle
 import me.kavishdevar.librepods.presentation.theme.DesignSystem
@@ -251,6 +253,7 @@ fun AppSettingsScreen(
             .padding(horizontal = 16.dp)
     ) {
         Spacer(modifier = Modifier.height(topPadding))
+        PageTopSpacer(beforeHeader = true)
 
         val isDarkTheme = isSystemInDarkTheme()
 
@@ -313,7 +316,8 @@ fun AppSettingsScreen(
             manageCompanion = { context.startActivity(Intent(context, CompanionRegistrationActivity::class.java)) }
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        // Apple keeps iOS 27's gaps between sections (AppleMetrics.sectionGap); the others 16 dp.
+        SectionSpacer(beforeHeader = true, other = 16.dp)
 
         StyledList(title = stringResource(R.string.appearance)) {
             AppDesign.availableDesigns.forEach { design ->
@@ -325,7 +329,7 @@ fun AppSettingsScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        SectionSpacer(beforeHeader = true, other = 16.dp)
 
         if (state.connectionSuccessful) {
             StyledToggle(
@@ -336,8 +340,7 @@ fun AppSettingsScreen(
                 onCheckedChange = viewModel::setShowPhoneBatteryInWidget,
                 enabled = state.isPremium
             )
-            // An Apple toggle leaves the space around it to the page, which keeps 16 dp here.
-            if (!m3eEnabled) Spacer(modifier = Modifier.height(16.dp))
+            SectionSpacer(afterFooter = true, beforeHeader = true)
 
             StyledList(title = stringResource(R.string.popup_animations)) {
                 StyledToggle(
@@ -368,21 +371,25 @@ fun AppSettingsScreen(
 
             run {
                 // Size and position of the island; an island being previewed follows the sliders.
-                Spacer(modifier = Modifier.height(16.dp))
-                StyledSectionHeader(stringResource(R.string.island_size_position))
+                // Apple heads each slider and shows its value after the track, as iOS 27 does.
+                val apple = LocalDesignSystem.current == DesignSystem.Apple
+                SectionSpacer(beforeHeader = true, other = 16.dp)
+                if (!apple) StyledSectionHeader(stringResource(R.string.island_size_position))
                 StyledSlider(
-                    label = stringResource(R.string.island_width),
-                    description = "${state.islandWidth} dp",
+                    label = stringResource(if (apple) R.string.island_width_title else R.string.island_width),
+                    description = "${state.islandWidth} dp".takeUnless { apple },
+                    valueText = { v: Float -> "${v.roundToInt()} dp" }.takeIf { apple },
                     value = state.islandWidth.toFloat(),
                     onValueChange = { viewModel.setIslandWidth(it.roundToInt()); previewIsland.value?.refreshPlacement() },
                     valueRange = IslandLayout.WIDTH_RANGE.first.toFloat()..IslandLayout.WIDTH_RANGE.last.toFloat(),
                     snapPoints = listOf(IslandLayout.DEFAULT_WIDTH.toFloat()),
                     independent = true
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+                if (apple) SectionSpacer(beforeHeader = true) else Spacer(modifier = Modifier.height(12.dp))
                 StyledSlider(
-                    label = stringResource(R.string.island_offset),
-                    description = "${state.islandOffset} dp",
+                    label = stringResource(if (apple) R.string.island_offset_title else R.string.island_offset),
+                    description = if (apple) stringResource(R.string.island_offset_note) else "${state.islandOffset} dp",
+                    valueText = { v: Float -> "${v.roundToInt()} dp" }.takeIf { apple },
                     value = state.islandOffset.toFloat(),
                     onValueChange = { viewModel.setIslandOffset(it.roundToInt()); previewIsland.value?.refreshPlacement() },
                     valueRange = IslandLayout.OFFSET_RANGE.first.toFloat()..IslandLayout.OFFSET_RANGE.last.toFloat(),
@@ -391,7 +398,7 @@ fun AppSettingsScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            SectionSpacer(afterFooter = true, beforeHeader = true, other = 16.dp)
 
             StyledList(title = stringResource(R.string.quick_settings_tile)) {
                 StyledToggle(
@@ -412,7 +419,7 @@ fun AppSettingsScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            SectionSpacer(beforeHeader = true, other = 16.dp)
 
             StyledList (title = stringResource(R.string.conversational_awareness)) {
                 StyledToggle(
@@ -432,7 +439,7 @@ fun AppSettingsScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            SectionSpacer(beforeHeader = true, other = 16.dp)
 
             val conversationalAwarenessVolume = state.conversationalAwarenessVolume
             LaunchedEffect(conversationalAwarenessVolume) {
@@ -445,8 +452,10 @@ fun AppSettingsScreen(
                 valueRange = 10f..85f,
                 snapPoints = listOf(ConversationalAwarenessDefaults.VOLUME_PERCENT.toFloat()),
                 snapThreshold = ConversationalAwarenessDefaults.SNAP_THRESHOLD,
-                startLabel = "10%",
-                endLabel = "85%",
+                // Apple shows the current level after the track; the others label the ends.
+                startLabel = "10%".takeUnless { LocalDesignSystem.current == DesignSystem.Apple },
+                endLabel = "85%".takeUnless { LocalDesignSystem.current == DesignSystem.Apple },
+                valueText = { v: Float -> "${v.roundToInt()}%" }.takeIf { LocalDesignSystem.current == DesignSystem.Apple },
                 onValueChange = { newValue ->
                     viewModel.setConversationalAwarenessVolume(
                         newValue
@@ -472,8 +481,8 @@ fun AppSettingsScreen(
 //                )
 //            }
 
-            Spacer(modifier = Modifier.height(16.dp))
             if (context.checkSelfPermission("android.permission.BLUETOOTH_PRIVILEGED") == PackageManager.PERMISSION_GRANTED) {
+                SectionSpacer(beforeHeader = true, other = 16.dp)
                 StyledToggle(
                     title = stringResource(R.string.ear_detection),
                     label = stringResource(R.string.disconnect_when_not_wearing),
@@ -486,8 +495,7 @@ fun AppSettingsScreen(
 
             val takeoverSupported = state.isPremium && state.vendorIdHook &&
                 XposedState.isAvailable && XposedState.bluetoothScopeEnabled
-            Text(stringResource(if (takeoverSupported) R.string.takeover_explanation else R.string.takeover_unavailable),
-                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp))
+            SectionSpacer(afterFooter = true, beforeHeader = true, other = 16.dp)
             StyledList(title = stringResource(R.string.takeover_airpods_state)) {
                 StyledToggle(
                     label = stringResource(R.string.takeover_disconnected),
@@ -520,9 +528,11 @@ fun AppSettingsScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            SectionSpacer(beforeHeader = true, other = 16.dp)
 
-            StyledList(title = stringResource(R.string.takeover_phone_state)) {
+            // The explanation (or why it's unavailable) is the takeover sections' footer.
+            StyledList(title = stringResource(R.string.takeover_phone_state),
+                description = stringResource(if (takeoverSupported) R.string.takeover_explanation else R.string.takeover_unavailable)) {
                 StyledToggle(
                     label = stringResource(R.string.takeover_ringing_call),
                     description = stringResource(R.string.takeover_ringing_call_desc),
@@ -539,7 +549,7 @@ fun AppSettingsScreen(
                 )
             }
 
-            if (!m3eEnabled) Spacer(modifier = Modifier.height(16.dp))
+            SectionSpacer(afterFooter = true, beforeHeader = true, other = 16.dp)
             StyledToggle(
                 title = stringResource(R.string.advanced_options), // shouldn't be here, but okay
                 label = stringResource(R.string.use_alternate_head_tracking_packets),
@@ -548,7 +558,6 @@ fun AppSettingsScreen(
                 onCheckedChange = viewModel::setUseAlternateHeadTrackingPackets,
                 enabled = state.isPremium
             )
-            Spacer(modifier = Modifier.height(16.dp))
         } else {
             Box(
                 modifier = Modifier
@@ -583,7 +592,7 @@ fun AppSettingsScreen(
         }
 
         if (!BuildConfig.PLAY_BUILD) {
-            Spacer(modifier = Modifier.height(16.dp))
+            SectionSpacer(afterFooter = true, other = 16.dp)
             StyledList {
                 StyledListItem(
                     name = stringResource(R.string.troubleshooting),
@@ -592,7 +601,7 @@ fun AppSettingsScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        SectionSpacer(beforeHeader = true, other = 8.dp)
 
         StyledList(title = stringResource(R.string.contact)) {
             StyledListItem(
@@ -635,12 +644,12 @@ fun AppSettingsScreen(
             )
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        SectionSpacer(beforeHeader = true, other = 20.dp)
         DeviceInfoCard()
-        Spacer(modifier = Modifier.height(16.dp))
+        SectionSpacer(beforeHeader = true, other = 16.dp)
         AppInfoCard(navigateToReleaseNotesScreen)
 
-        Spacer(modifier = Modifier.height(16.dp))
+        SectionSpacer(other = 16.dp)
 
         StyledListItem(
             name = stringResource(R.string.open_source_licenses),

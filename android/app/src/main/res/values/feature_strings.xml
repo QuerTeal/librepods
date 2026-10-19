@@ -134,6 +134,9 @@
     <string name="island_size_position">Dynamic Island Size and Position</string>
     <string name="island_width">Width</string>
     <string name="island_offset">Distance from Top</string>
+    <string name="island_width_title">Dynamic Island Width</string>
+    <string name="island_offset_title">Dynamic Island Position</string>
+    <string name="island_offset_note">Its distance from the top of the screen.</string>
     <string name="health_connect_save">Save to Health Connect</string>
     <string name="health_connect_save_description">Saves heart rate measured by your AirPods to Health Connect, so Samsung Health and other health apps can show it.</string>
     <string name="health_connect_unavailable">Health Connect isn’t available on this phone.</string>

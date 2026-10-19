@@ -37,6 +37,8 @@ import me.kavishdevar.librepods.presentation.components.ListItemOrientation
 import me.kavishdevar.librepods.presentation.components.StyledListItem
 import me.kavishdevar.librepods.presentation.components.StyledSectionHeader
 import me.kavishdevar.librepods.presentation.components.StyledList
+import me.kavishdevar.librepods.presentation.components.PageTopSpacer
+import me.kavishdevar.librepods.presentation.components.SectionSpacer
 import me.kavishdevar.librepods.presentation.theme.DesignSystem
 import me.kavishdevar.librepods.presentation.theme.LocalDesignSystem
 import me.kavishdevar.librepods.presentation.components.screenTopPadding
@@ -84,10 +86,11 @@ fun FeatureStatusContent(state: AirPodsUiState, diagnostics: AudioDiagnostics?, 
     val topPadding = screenTopPadding(material = 0.dp)
     val bottomPadding = screenBottomPadding(material = 0.dp)
     val apple = LocalDesignSystem.current == DesignSystem.Apple
+    // Apple spaces its sections as iOS 27 does (SectionSpacer); the others keep 8 dp between rows.
     LazyColumn(modifier = Modifier.fillMaxSize()
         .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { Spacer(Modifier.height(topPadding)) }
+        verticalArrangement = Arrangement.spacedBy(if (apple) 0.dp else 8.dp)) {
+        item { Spacer(Modifier.height(topPadding)); PageTopSpacer(beforeHeader = true) }
         if (apple) {
             item { AppleDiagnostics(diagnostics) }
         } else {
@@ -105,12 +108,28 @@ fun FeatureStatusContent(state: AirPodsUiState, diagnostics: AudioDiagnostics?, 
                     orientation = ListItemOrientation.Vertical, height = 90.dp) }
             }
         }
-        item { Text(stringResource(R.string.diagnostics_audio_note),
+        if (!apple) item { Text(stringResource(R.string.diagnostics_audio_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(16.dp)) }
+        item { SectionSpacer(afterFooter = true) }
         item { StyledListItem(name = stringResource(R.string.setting_retry_read),
             onClick = readSettings, enabled = state.isLocallyConnected && state.vendorIdHook) }
+        item { SectionSpacer(beforeHeader = true) }
+        if (apple) {
+            // One grouped list, as iOS would show it.
+            item {
+                val rows = AirPodsFeature.entries.map { featureRow(it, state, now, openFeature) }
+                StyledList(title = stringResource(R.string.feature_status_title)) {
+                    rows.forEach { (name, description, onClick) ->
+                        StyledListItem(name = name, onClick = onClick, description = description,
+                            orientation = ListItemOrientation.Vertical, enabled = true)
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(bottomPadding)) }
+            return@LazyColumn
+        }
         item { StyledSectionHeader(stringResource(R.string.feature_status_title)) }
         items(AirPodsFeature.entries, key = { it.name }) { feature ->
             val support = available.getValue(feature)
@@ -141,10 +160,35 @@ fun FeatureStatusContent(state: AirPodsUiState, diagnostics: AudioDiagnostics?, 
     }
 }
 
+/** A feature's name, its status lines, and what tapping it opens (if anything). */
+@Composable
+private fun featureRow(feature: AirPodsFeature, state: AirPodsUiState, now: Long,
+                       openFeature: (AirPodsFeature) -> Unit): Triple<String, String, (() -> Unit)?> {
+    val support = state.featureAvailability.getValue(feature)
+    val status = stringResource(when (support.support) {
+        FeatureSupport.AVAILABLE -> R.string.feature_available
+        FeatureSupport.WAITING -> R.string.feature_waiting
+        FeatureSupport.PRIVILEGED -> R.string.feature_privileged
+        FeatureSupport.EXPERIMENTAL -> R.string.feature_experimental
+        FeatureSupport.UNAVAILABLE -> R.string.feature_unavailable
+    })
+    val reason = stringResource(featureReason(support.reason))
+    val age = support.verifiedAtMillis?.let {
+        stringResource(R.string.feature_settings_received, ((now - it).coerceAtLeast(0) / 1000))
+    }
+    val opens = (feature == AirPodsFeature.CAMERA_REMOTE && support.canUse) ||
+        feature == AirPodsFeature.LAST_LOCATION || feature == AirPodsFeature.LIVE_LISTEN ||
+        (feature == AirPodsFeature.HEAD_GESTURES && support.reason == FeatureReason.PHONE_PERMISSION_REQUIRED)
+    return Triple(stringResource(featureTitle(feature)), listOfNotNull(status, reason, age).joinToString("\n"),
+        if (opens) ({ openFeature(feature) }) else null)
+}
+
 @Composable
 private fun AppleDiagnostics(diagnostics: AudioDiagnostics?) {
+    // Both notes are the section's footer.
     StyledList(title = stringResource(R.string.diagnostics_title),
-        description = stringResource(R.string.diagnostics_music_output_note)) {
+        description = stringResource(R.string.diagnostics_music_output_note) + "\n" +
+            stringResource(R.string.diagnostics_audio_note)) {
         listOf(R.string.diagnostics_bt_permission to diagnostics?.bluetoothPermission,
             R.string.diagnostics_overlay to diagnostics?.overlayPermission,
             R.string.diagnostics_companion to diagnostics?.companionAssociated,
@@ -155,11 +199,11 @@ private fun AppleDiagnostics(diagnostics: AudioDiagnostics?) {
                     true -> R.string.diagnostics_yes
                     false -> R.string.diagnostics_no
                     null -> R.string.diagnostics_unknown
-                }), orientation = ListItemOrientation.Vertical, enabled = true)
+                }), enabled = true)
         }
         StyledListItem(name = stringResource(R.string.diagnostics_codec),
             description = diagnostics?.codec ?: stringResource(R.string.diagnostics_codec_unknown),
-            orientation = ListItemOrientation.Vertical, enabled = true)
+            enabled = true)
     }
 }
 

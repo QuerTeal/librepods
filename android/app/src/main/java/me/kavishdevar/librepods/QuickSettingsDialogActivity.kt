@@ -74,6 +74,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -199,6 +201,16 @@ class QuickSettingsDialogActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    // singleTask: a dialog already open is reused, so a request for the other kind (the
+    // Settings preview or the live tile dialog) starts it over in that mode.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_PREVIEW, false) != isPreview) {
+            setIntent(intent)
+            recreate()
         }
     }
 
@@ -482,7 +494,9 @@ fun NewControlCenterDialogContent(
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         if (isPreview || service != null) {
-            notice?.let { Text(stringResource(it), color = textColor, modifier = Modifier.padding(16.dp)) }
+            // Below the status bar, which this edge-to-edge window draws under.
+            notice?.let { Text(stringResource(it), color = textColor, textAlign = TextAlign.Center,
+                modifier = Modifier.statusBarsPadding().padding(16.dp)) }
             Spacer(modifier = Modifier.weight(1f))
 
             Column(

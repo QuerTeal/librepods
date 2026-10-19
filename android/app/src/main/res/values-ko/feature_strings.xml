@@ -133,6 +133,9 @@
     <string name="island_size_position">Dynamic Island 크기 및 위치</string>
     <string name="island_width">폭</string>
     <string name="island_offset">위에서의 거리</string>
+    <string name="island_width_title">Dynamic Island 폭</string>
+    <string name="island_offset_title">Dynamic Island 위치</string>
+    <string name="island_offset_note">화면 위쪽에서 떨어진 거리입니다.</string>
     <string name="health_connect_save">Health Connect에 저장</string>
     <string name="health_connect_save_description">AirPods로 측정한 심박수를 Health Connect에 저장해 삼성 헬스 등 건강 앱에서 볼 수 있게 합니다.</string>
     <string name="health_connect_unavailable">이 휴대폰에서는 Health Connect를 사용할 수 없습니다.</string>

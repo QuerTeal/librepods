@@ -53,6 +53,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
@@ -171,6 +172,8 @@ fun StyledButton(
             var pressStartPosition by remember { mutableStateOf(Offset.Zero) }
             val offsetAnimation = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
             var isPressed by remember { mutableStateOf(false) }
+            // A plain (non-interactive) button is an iOS grouped row: the card's own color.
+            val cardColor = if (isSystemInDarkTheme()) Color(0xFF1C1C1E) else Color.White
             LaunchedEffect(enabled) {
                 if (!enabled) {
                     isPressed = false
@@ -217,7 +220,7 @@ half4 main(float2 coord) {
                                         drawRect(tint, blendMode = BlendMode.Hue)
                                         drawRect(tint.copy(alpha = 0.75f))
                                     } else {
-                                        drawRect(Color.White.copy(0.1f))
+                                        drawRect(cardColor)
                                     }
                                     if (surfaceColor.isSpecified && enabled) {
                                         val color = if (isPressed) {

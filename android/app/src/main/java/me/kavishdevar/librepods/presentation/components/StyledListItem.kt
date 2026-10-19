@@ -360,7 +360,7 @@ private fun StyledListItemContent(
                 Row(
                     modifier = Modifier
                         .heightIn(min = rowHeight)
-                        .padding(vertical = if (orientation == ListItemOrientation.Vertical) 12.dp else 0.dp),
+                        .padding(vertical = if (orientation == ListItemOrientation.Vertical) 12.dp else 11.dp), // a wrapped value keeps iOS's margins
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (leadingContent != null) {
@@ -386,15 +386,16 @@ private fun StyledListItemContent(
                         }
                     }
 
-                    if (orientation == ListItemOrientation.Horizontal) Spacer(modifier = Modifier.weight(1f))
-
                     if (orientation == ListItemOrientation.Horizontal && description != null) {
+                        // Like iOS, a long value wraps right-aligned in the room the label leaves.
                         Text(
                             text = description,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = AppleColors.secondaryLabel()
+                            color = AppleColors.secondaryLabel(),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                            modifier = Modifier.weight(1f).padding(start = 16.dp)
                         )
-                    }
+                    } else if (orientation == ListItemOrientation.Horizontal) Spacer(modifier = Modifier.weight(1f))
 
                     trailingContentDefault()
                 }
