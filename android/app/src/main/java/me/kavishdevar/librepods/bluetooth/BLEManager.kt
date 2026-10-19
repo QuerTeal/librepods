@@ -211,10 +211,13 @@ class BLEManager(private val context: Context) {
                 .setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
                 .build()
 
-            // Keep the Galaxy-compatible broad Apple filter; validate type and length in the parser.
-            val scanFilter = ScanFilter.Builder()
-                .setManufacturerData(76, byteArrayOf())
-                .build()
+            // Keep the Galaxy-compatible broad Apple filter while the screen is on; validate type and
+            // length in the parser. With the screen off Samsung all but stops delivering to a filter
+            // without data, so then match the AirPods' own advertisements: proximity (07 19) and
+            // the case (07 11).
+            val scanFilters = if (lowPower) listOf(byteArrayOf(0x07, 0x19), byteArrayOf(0x07, 0x11)).map { prefix ->
+                ScanFilter.Builder().setManufacturerData(76, prefix, byteArrayOf(0xFF.toByte(), 0xFF.toByte())).build()
+            } else listOf(ScanFilter.Builder().setManufacturerData(76, byteArrayOf()).build())
 
             mScanCallback = object : ScanCallback() {
                 override fun onScanResult(callbackType: Int, result: ScanResult) {
@@ -246,7 +249,7 @@ class BLEManager(private val context: Context) {
                 }
             }
 
-            mBluetoothLeScanner?.startScan(listOf(scanFilter), scanSettings, mScanCallback)
+            mBluetoothLeScanner?.startScan(scanFilters, scanSettings, mScanCallback)
             Log.d(TAG, "BLE scanner started successfully")
 
             cleanupHandler.removeCallbacks(cleanupRunnable)

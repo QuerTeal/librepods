@@ -1373,6 +1373,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         var justEnabledA2dp = false
         earDetectionNotification.setStatus(earDetection)
         earStatusSession = connectionCoordinator.state.sessionId
+        budsSeatedInCase = earDetectionNotification.status.take(2).let { it.size == 2 && it.all { s -> s == 0x02.toByte() } }
         if (automaticConnectionGuard.paused) {
             wearResumeGate.cancel()
             return
@@ -1834,9 +1835,19 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             it.leftBattery != null && it.rightBattery != null
     } == true
 
+    /**
+     * Both buds last reported themselves in the case over this connection. Closing the lid then
+     * drops the link, often before (or, with the screen off, without) the case's closed
+     * advertisement reaching the scanner, so this alone marks the loss as the case closing.
+     */
+    private var budsSeatedInCase = false
+
     private fun recordLocalLinkLoss() {
         val wasPaused = automaticConnectionGuard.paused
-        val expectedShutdown = expectedClosedCase() || getSystemService(BluetoothManager::class.java).adapter?.isEnabled != true
+        val expectedShutdown = expectedClosedCase() || budsSeatedInCase ||
+            getSystemService(BluetoothManager::class.java).adapter?.isEnabled != true
+        if (budsSeatedInCase && !expectedClosedCase()) Log.i(TAG, "Link lost with both buds in the case: the lid closed")
+        budsSeatedInCase = false
         automaticConnectionGuard.localConnectionLost(expectedShutdown, SystemClock.elapsedRealtime())
         if (!wasPaused && automaticConnectionGuard.paused) pauseAutomaticReconnect("local_link_lost", confirmed = false)
     }
