@@ -1850,7 +1850,37 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         budsSeatedInCase = false
         automaticConnectionGuard.localConnectionLost(expectedShutdown, SystemClock.elapsedRealtime())
         if (!wasPaused && automaticConnectionGuard.paused) pauseAutomaticReconnect("local_link_lost", confirmed = false)
+        if (automaticConnectionGuard.closedByLid) watchForCaseReopen()
     }
+
+    private var caseReopenJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * The AirPods often don't reach back for this phone when their lid opens again, and their
+     * lid-open advertisement may not arrive (seen 2026-10-19, screen on or off). They do answer
+     * this phone reaching for them while the lid is open, so after the lid closes on them, try
+     * them every 8 s for the first 90 s and every 20 s until 10 min have passed. A closed case just
+     * fails the attempt. Stops on a new link, a pause, or another device having them.
+     */
+    private fun watchForCaseReopen() {
+        caseReopenJob?.cancel()
+        caseReopenJob = serviceScope.launch {
+            val started = SystemClock.elapsedRealtime()
+            while (true) {
+                val elapsed = SystemClock.elapsedRealtime() - started
+                if (elapsed > 10 * 60_000L) break
+                delay(if (elapsed < 90_000L) 8_000L else 20_000L)
+                if (!automaticConnectionGuard.closedByLid || serviceDestroyed) break
+                if (connectionCoordinator.state.phase != ControlConnectionPhase.IDLE) continue
+                val adapter = getSystemService(BluetoothManager::class.java).adapter ?: break
+                if (!adapter.isEnabled) continue
+                val target = try { adapter.bondedDevices.find { it.address == macAddress } } catch (_: SecurityException) { null } ?: break
+                connectToSocket(adapter, target, intent = ConnectionIntent.CASE_REOPEN)
+            }
+        }
+    }
+
+
 
     private fun observeConnectionCase(status: BLEManager.AirPodsStatus) {
         if (!status.isCaseAdvertisement || status.lidOpen == null) return
@@ -1892,11 +1922,35 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 Intent.ACTION_SCREEN_OFF -> bleManager.setInteractive(false)
                 Intent.ACTION_SCREEN_ON -> {
                     bleManager.setInteractive(true)
+                    reachForAirPodsAfterLidClose()
                     // Without a lock (or once unlocked) the popup can be seen right away.
                     if (!getSystemService(KeyguardManager::class.java).isKeyguardLocked) showDeferredLidPopup()
                 }
                 Intent.ACTION_USER_PRESENT -> showDeferredLidPopup()
             }
+        }
+    }
+
+    private var lastCaseReopenAttemptMillis = 0L
+
+    /**
+     * With the screen off the AirPods may not reach back for this phone when their lid opens, and
+     * their lid-open advertisement doesn't arrive either. So once the screen comes on after the
+     * lid closed on them, try them directly: an open case answers, a closed one just fails. A short
+     * wait lets the full-duty scan see whether another device has them first.
+     */
+    private fun reachForAirPodsAfterLidClose() {
+        if (!automaticConnectionGuard.closedByLid) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastCaseReopenAttemptMillis < 30_000L) return
+        lastCaseReopenAttemptMillis = now
+        serviceScope.launch {
+            delay(2_000)
+            if (!automaticConnectionGuard.closedByLid || connectionCoordinator.state.phase != ControlConnectionPhase.IDLE) return@launch
+            val adapter = getSystemService(BluetoothManager::class.java).adapter ?: return@launch
+            val target = try { adapter.bondedDevices.find { it.address == macAddress } } catch (_: SecurityException) { null } ?: return@launch
+            Log.i(TAG, "Screen on after the lid closed: trying the AirPods in case it has opened")
+            connectToSocket(adapter, target, intent = ConnectionIntent.CASE_REOPEN)
         }
     }
 
@@ -3193,7 +3247,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             retryJob = null
             _controlConnectionState.value = connectionCoordinator.state
             val startedAt = SystemClock.elapsedRealtime()
-            if (origin == ConnectionIntent.ADVERTISEMENT) connectAudio(this@AirPodsService, device, origin)
+            if (origin == ConnectionIntent.ADVERTISEMENT || origin == ConnectionIntent.CASE_REOPEN) connectAudio(this@AirPodsService, device, origin)
             sessionJob = launch {
                 var socket: BluetoothSocket? = null
                 var failureReason = "Control connection ended"

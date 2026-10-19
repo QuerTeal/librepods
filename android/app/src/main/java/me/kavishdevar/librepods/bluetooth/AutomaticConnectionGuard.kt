@@ -1,6 +1,7 @@
 package me.kavishdevar.librepods.bluetooth
 
-enum class ConnectionIntent { EXISTING_LINK, ADVERTISEMENT, RETRY, WEAR, TAKEOVER, USER }
+/** CASE_REOPEN: this phone reaching for AirPods whose case it saw close, as the lid may be open again. */
+enum class ConnectionIntent { EXISTING_LINK, ADVERTISEMENT, RETRY, WEAR, TAKEOVER, USER, CASE_REOPEN }
 
 data class ConnectionEvidence(
     val localLink: Boolean = false,
@@ -22,6 +23,13 @@ class AutomaticConnectionGuard(initiallyPaused: Boolean = false) {
     private var lastCaseOpen: Boolean? = null
     private var lastCaseCounter: Int? = null
     private var pendingCaseLossMillis: Long? = null
+    /**
+     * The last link this phone had ended with the lid closing on both buds. The AirPods don't
+     * always reach back for this phone when the lid opens (seen with the screen off), so the phone
+     * may reach for them itself; anything that pauses reconnecting, or a new link, clears it.
+     */
+    var closedByLid = false
+        private set
 
     fun observeCase(open: Boolean, counter: Int?, bothSeated: Boolean = true, seenMillis: Long = 0) {
         val newOpening = open && (lastCaseOpen != true ||
@@ -42,7 +50,7 @@ class AutomaticConnectionGuard(initiallyPaused: Boolean = false) {
         if (counter != null) lastCaseCounter = counter
     }
 
-    fun localConnectionEstablished() { established = true }
+    fun localConnectionEstablished() { established = true; closedByLid = false }
 
     fun localConnectionLost(expectedClosedCase: Boolean, nowMillis: Long = 0) {
         if (established && !expectedClosedCase && !paused) {
@@ -51,11 +59,12 @@ class AutomaticConnectionGuard(initiallyPaused: Boolean = false) {
             automaticLease = false
             pendingCaseLossMillis = nowMillis
         }
+        if (established) closedByLid = expectedClosedCase && !paused
         if (established || expectedClosedCase) automaticLease = false
         established = false
     }
 
-    fun pause() { paused = true; revision++; automaticLease = false; pendingCaseLossMillis = null }
+    fun pause() { paused = true; revision++; automaticLease = false; pendingCaseLossMillis = null; closedByLid = false }
 
     /** Only an explicit request on this phone clears the persisted hold. */
     fun resumeForUser() { paused = false; revision++; automaticLease = true; pendingCaseLossMillis = null }
@@ -66,6 +75,8 @@ class AutomaticConnectionGuard(initiallyPaused: Boolean = false) {
         return when (intent) {
             ConnectionIntent.EXISTING_LINK -> evidence.localLink
             ConnectionIntent.TAKEOVER -> { automaticLease = true; true } // Caller checks the six takeover options.
+            // No lease: a closed case just fails the attempt, and nothing should be held by it.
+            ConnectionIntent.CASE_REOPEN -> closedByLid && !evidence.otherHost
             ConnectionIntent.RETRY -> evidence.localLink ||
                 (automaticLease && evidence.advertisementEligible && !evidence.otherHost)
             ConnectionIntent.ADVERTISEMENT -> {
@@ -90,6 +101,7 @@ class AutomaticConnectionGuard(initiallyPaused: Boolean = false) {
         if (ownsConnection == false || otherHost) return false
         return when (intent) {
             ConnectionIntent.ADVERTISEMENT -> automaticLease
+            ConnectionIntent.CASE_REOPEN -> closedByLid
             ConnectionIntent.WEAR -> ready && (automaticLease || ownsConnection == true)
             else -> false
         }

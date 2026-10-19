@@ -192,4 +192,38 @@ class AutomaticConnectionGuardTest {
         guard.resumeForUser()
         assertNotEquals(pausedToken, guard.revision)
     }
+
+    @Test fun lidClosingLetsThisPhoneReachForTheCaseAgain() {
+        val guard = AutomaticConnectionGuard()
+        guard.localConnectionEstablished()
+        guard.localConnectionLost(expectedClosedCase = true, nowMillis = 1000)
+        assertFalse(guard.paused)
+        assertTrue(guard.claimControl(ConnectionIntent.CASE_REOPEN, ConnectionEvidence()))
+        assertTrue(guard.allowsAudio(ConnectionIntent.CASE_REOPEN, false, false, null, false))
+        // Not while another device has them.
+        assertFalse(guard.claimControl(ConnectionIntent.CASE_REOPEN, ConnectionEvidence(otherHost = true)))
+        assertFalse(guard.allowsAudio(ConnectionIntent.CASE_REOPEN, false, false, null, true))
+        // A failed attempt holds nothing: a fresh case opening still connects.
+        guard.observeCase(true, 7)
+        assertTrue(guard.claimControl(ConnectionIntent.ADVERTISEMENT, openCase))
+    }
+
+    @Test fun onlyALidClosingLetsThisPhoneReachForTheCase() {
+        val guard = AutomaticConnectionGuard()
+        assertFalse(guard.claimControl(ConnectionIntent.CASE_REOPEN, ConnectionEvidence()))
+        guard.localConnectionEstablished()
+        guard.localConnectionLost(expectedClosedCase = false, nowMillis = 1000)
+        assertFalse(guard.claimControl(ConnectionIntent.CASE_REOPEN, ConnectionEvidence()))
+    }
+
+    @Test fun aNewLinkOrAHandoffEndsReachingForTheCase() {
+        val guard = AutomaticConnectionGuard()
+        guard.localConnectionEstablished()
+        guard.localConnectionLost(expectedClosedCase = true, nowMillis = 1000)
+        guard.localConnectionEstablished()
+        assertFalse(guard.closedByLid)
+        guard.localConnectionLost(expectedClosedCase = true, nowMillis = 2000)
+        guard.pause()
+        assertFalse(guard.claimControl(ConnectionIntent.CASE_REOPEN, ConnectionEvidence()))
+    }
 }
