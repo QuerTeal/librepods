@@ -1263,6 +1263,33 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             }
 
             override fun onConnectedDevicesReceived(connectedDevices: List<AACPManager.Companion.ConnectedDevice>) {
+                // Without root this phone can't read its own Bluetooth address, but the AirPods list
+                // it: while connected here, a list of one is this phone. Learning it lets the checks
+                // for another device's audio and connection work.
+                if (localMac.isBlank() && connectedDevices.size == 1 &&
+                    connectionCoordinator.state.phase in setOf(ControlConnectionPhase.INITIALIZING, ControlConnectionPhase.READY)) {
+                    localMac = connectedDevices[0].mac
+                    sharedPreferences.edit { putString("self_mac_address", localMac) }
+                    Log.i(TAG, "Learned this phone's Bluetooth address from the AirPods")
+                }
+                val others = if (localMac.isNotBlank()) connectedDevices.filterNot { it.mac.equals(localMac, ignoreCase = true) }
+                    else if (connectedDevices.size > 1) connectedDevices else emptyList()
+                if (others.isNotEmpty()) {
+                    otherHostOnAirPodsMillis = SystemClock.elapsedRealtime()
+                    // This phone only reached for them because their case had closed on it; another
+                    // device has them now, so step back instead of pulling them away.
+                    if (sessionIntent == ConnectionIntent.CASE_REOPEN) {
+                        Log.i(TAG, "Another device has the AirPods; leaving them to it")
+                        pauseAutomaticReconnect("other_host_on_reopen")
+                        stopControlConnection()
+                        try {
+                            if (Build.VERSION.SDK_INT >= 37) device?.disconnect()
+                        } catch (e: Exception) {
+                            Log.w(TAG, "device.disconnect() failed, $e")
+                        }
+                        return
+                    }
+                }
                 for (device in connectedDevices) {
                     Log.d(
                         "AirPodsParser",
@@ -1374,6 +1401,17 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         earDetectionNotification.setStatus(earDetection)
         earStatusSession = connectionCoordinator.state.sessionId
         budsSeatedInCase = earDetectionNotification.status.take(2).let { it.size == 2 && it.all { s -> s == 0x02.toByte() } }
+        // The AirPods drop the link when their lid closes, so connecting with both buds in the case
+        // means the lid is open. Their lid-open advertisement often never arrives, so this is what
+        // brings up the case popup then.
+        if (firstEarStatusOfSession) {
+            firstEarStatusOfSession = false
+            if (budsSeatedInCase) {
+                Log.i(TAG, "Lid open: AirPods connected with both buds in the case")
+                if (popupScreenGate.onLidOpened(getSystemService(PowerManager::class.java).isInteractive, SystemClock.elapsedRealtime()))
+                    showLidPopup()
+            }
+        }
         if (automaticConnectionGuard.paused) {
             wearResumeGate.cancel()
             return
@@ -1841,16 +1879,49 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
      * advertisement reaching the scanner, so this alone marks the loss as the case closing.
      */
     private var budsSeatedInCase = false
+    /** The next ear status is the first of a new control session. */
+    private var firstEarStatusOfSession = false
 
-    private fun recordLocalLinkLoss() {
+    /** When the AirPods last listed another device besides this phone. */
+    private var otherHostOnAirPodsMillis = 0L
+    /** Why the current (or last) control session was started. */
+    private var sessionIntent: ConnectionIntent? = null
+
+    /** When a control session this phone started after the lid closed became ready. */
+    private var caseReopenReadyMillis = 0L
+
+    /**
+     * [hciReason] is the stack's disconnect reason, or -1 when it isn't known. With both buds in
+     * the case, the lid closing ends the link as "remote user terminated" (0x13); another device
+     * taking them times out (0x08) or reports low resources (0x14) instead (seen 2026-10-19).
+     */
+    private fun recordLocalLinkLoss(hciReason: Int = -1) {
         val wasPaused = automaticConnectionGuard.paused
-        val expectedShutdown = expectedClosedCase() || budsSeatedInCase ||
+        val now = SystemClock.elapsedRealtime()
+        // Dropped right after another device joined: that device took them, whatever the buds last said.
+        val joinedByOther = now - otherHostOnAirPodsMillis < 30_000L
+        val notTheLid = budsSeatedInCase && hciReason >= 0 && hciReason != 0x13
+        // Without a reason: lost again soon after this phone reached for them once the lid had
+        // closed, with the buds still seated, is the AirPods going back to the device that has them.
+        val pingPong = budsSeatedInCase && hciReason < 0 && sessionIntent == ConnectionIntent.CASE_REOPEN &&
+            now - caseReopenReadyMillis < 90_000L
+        val handedOff = joinedByOther || notTheLid || pingPong
+        if (handedOff) {
+            Log.i(TAG, "Link lost to another device (joined=$joinedByOther reason=$hciReason pingPong=$pingPong), not the lid")
+            budsSeatedInCase = false
+        }
+        val expectedShutdown = (!handedOff && expectedClosedCase()) || budsSeatedInCase ||
             getSystemService(BluetoothManager::class.java).adapter?.isEnabled != true
         if (budsSeatedInCase && !expectedClosedCase()) Log.i(TAG, "Link lost with both buds in the case: the lid closed")
         budsSeatedInCase = false
         automaticConnectionGuard.localConnectionLost(expectedShutdown, SystemClock.elapsedRealtime())
         if (!wasPaused && automaticConnectionGuard.paused) pauseAutomaticReconnect("local_link_lost", confirmed = false)
-        if (automaticConnectionGuard.closedByLid) watchForCaseReopen()
+        if (automaticConnectionGuard.closedByLid) {
+            // Its closed advertisement may never come either: the lid closing ends the popup too.
+            popupScreenGate.onLidClosedOrUnknown()
+            dismissPopup()
+            watchForCaseReopen()
+        }
     }
 
     private var caseReopenJob: kotlinx.coroutines.Job? = null
@@ -2938,7 +3009,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         if (profiles.isEmpty()) {
                             audioProfiles.remove(bluetoothDevice.address)
                             audioConnectedAddresses.remove(bluetoothDevice.address)
-                            if (bluetoothDevice.address == macAddress) recordLocalLinkLoss()
+                            if (bluetoothDevice.address == macAddress && !localAclConnected) recordLocalLinkLoss()
                         }
                     }
                 }
@@ -2947,7 +3018,11 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 localAclConnected = true
             }
             if (action == BluetoothDevice.ACTION_ACL_DISCONNECTED && bluetoothDevice?.address == macAddress) {
-                recordLocalLinkLoss()
+                // The stack attaches the HCI reason on many builds (hidden extra). The lid closing
+                // reads as the AirPods ending the link (0x13); another device taking them doesn't.
+                val reason = intent.getIntExtra("android.bluetooth.device.extra.REASON", -1)
+                Log.d(TAG, "AirPods link down, HCI reason ${if (reason >= 0) "0x%02x".format(reason) else "unknown"}")
+                recordLocalLinkLoss(reason)
                 localAclConnected = false
                 stopControlConnection()
                 audioConnectedAddresses.remove(macAddress)
@@ -3241,6 +3316,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 return@launch
             }
             val session = connectionCoordinator.begin(device.address, manual) ?: return@launch
+            sessionIntent = origin
+            firstEarStatusOfSession = true
             controlConnectionRequests++
             if (manual) sharedPreferences.edit { putBoolean("control_manually_disconnected", false) }
             retryJob?.cancel()
@@ -3315,6 +3392,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                             }
                         }
                         Log.i(TAG, "Control ready: session=${session.id}, elapsedMs=${SystemClock.elapsedRealtime() - startedAt}")
+                        if (origin == ConnectionIntent.CASE_REOPEN) caseReopenReadyMillis = SystemClock.elapsedRealtime()
                         updateNotificationContent(true, config.deviceName, batteryNotification.getBattery())
                         if (device.address in audioConnectedAddresses && earDetectionNotification.status.contains(0x00.toByte()) &&
                             MediaController.pausedWhileTakingOver) MediaController.sendPlay(replayWhenPaused = true)
