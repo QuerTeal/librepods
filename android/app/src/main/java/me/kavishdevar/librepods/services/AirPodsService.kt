@@ -311,6 +311,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         private const val OPTIMIZED_LIMIT_SEEN_KEY = "optimized_charge_limit_seen"
         const val HEART_RATE_ALERT_KEY = "heart_rate_alert"
         const val HEART_RATE_ALERT_THRESHOLD_KEY = "heart_rate_alert_threshold"
+        /** Measure heart rate whenever the AirPods are worn; off by default. */
+        const val HEART_RATE_AUTO_KEY = "heart_rate_auto"
         private const val HEART_RATE_ALERT_CHANNEL = "heart_rate_alert"
         private const val HEART_RATE_ALERT_ID = 41
         /** When the Optimized Charge Limit, turned off "until tomorrow", comes back on (epoch ms). */
@@ -982,6 +984,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 if (earDetection.size < 8) return
                 processEarDetectionChange(earDetection)
                 restoreOptimizedChargeLimitIfDone()
+                checkHeartRateAuto()
                 sendBroadcast(Intent(AirPodsNotifications.EAR_DETECTION_DATA).apply {
                     val list = earDetectionNotification.status
                     val bytes = ByteArray(2)
@@ -1956,9 +1959,12 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
      */
     fun chargeFullyNow() {
         if (connectionCoordinator.state.phase != ControlConnectionPhase.READY) return
+        // Marked first, so whatever shows the delivered "off" already knows it's only until full.
+        sharedPreferences.edit(commit = true) { putBoolean(CHARGE_FULLY_PENDING_KEY, true) }
         if (aacpManager.sendControlCommand(AACPManager.Companion.ControlCommandIdentifiers.DYNAMIC_END_OF_CHARGE.value, byteArrayOf(0x02))) {
-            sharedPreferences.edit { putBoolean(CHARGE_FULLY_PENDING_KEY, true) }
             Log.i(TAG, "Charging fully: Optimized Charge Limit off until the buds are full")
+        } else {
+            sharedPreferences.edit { remove(CHARGE_FULLY_PENDING_KEY) }
         }
     }
 
@@ -3271,6 +3277,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         }
                         // The high heart rate alert needs the sensor running whenever the buds are connected.
                         if (sharedPreferences.getBoolean(HEART_RATE_ALERT_KEY, false)) startHeartRate()
+                        checkHeartRateAuto()
                         // No unsolicited head-tracking probes or old-session delayed handshakes.
                         serviceScope.launch(Dispatchers.IO) {
                             if (connectionCoordinator.isCurrent(session)) {
@@ -3404,6 +3411,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         callGestureGuard.invalidate()
         endCallGestureDetection()
         HeartRateMonitor.off()
+        heartRateAutoStarted = false
+        heartRateAutoHeld = false
         HealthConnectHeartRate.flush(this)
         cancelHeartRateAlert()
         stopRecording()
@@ -3456,6 +3465,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         callGestureGuard.invalidate()
         endCallGestureDetection()
         HeartRateMonitor.off()
+        heartRateAutoStarted = false
+        heartRateAutoHeld = false
         HealthConnectHeartRate.flush(this)
         cancelHeartRateAlert()
         stopRecording()
@@ -3858,6 +3869,53 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         SensorDataWx.heartRateService(sharedPreferences.getString("airpods_version3", "") ?: "")
 
     private var staleHeartRateStopped = false
+
+    /** Measuring that wearing started, so taking the AirPods off stops it again. */
+    private var heartRateAutoStarted = false
+    /** Turned off by hand while worn: wearing starts it again only after the AirPods come off. */
+    private var heartRateAutoHeld = false
+
+    /**
+     * "Measure When Worn": starts heart rate once a bud is in an ear and stops it when both are out,
+     * unless it was started by hand or the high heart rate alert keeps it running.
+     */
+    fun checkHeartRateAuto() {
+        if (!sharedPreferences.getBoolean(HEART_RATE_AUTO_KEY, false)) return
+        val worn = currentEarStatus().contains(0x00.toByte())
+        val measuring = HeartRateMonitor.state.value.status != HeartRateStatus.OFF
+        if (!worn) {
+            heartRateAutoHeld = false
+            if (heartRateAutoStarted && measuring && !sharedPreferences.getBoolean(HEART_RATE_ALERT_KEY, false)) {
+                Log.i(TAG, "Heart rate off: AirPods taken off")
+                stopHeartRate()
+            }
+            heartRateAutoStarted = false
+            return
+        }
+        if (heartRateAutoHeld || measuring) return
+        if (startHeartRate()) {
+            heartRateAutoStarted = true
+            Log.i(TAG, "Heart rate on: AirPods worn")
+        }
+    }
+
+    /** Measuring turned off in the app; with "Measure When Worn" it stays off until the next wear. */
+    fun stopHeartRateByUser() {
+        if (currentEarStatus().contains(0x00.toByte())) heartRateAutoHeld = true
+        heartRateAutoStarted = false
+        stopHeartRate()
+    }
+
+    /** "Measure When Worn" turned on or off: act on the current wear now. */
+    fun heartRateAutoChanged(enabled: Boolean) {
+        if (enabled) {
+            heartRateAutoHeld = false
+            checkHeartRateAuto()
+        } else if (heartRateAutoStarted) {
+            heartRateAutoStarted = false
+            if (!sharedPreferences.getBoolean(HEART_RATE_ALERT_KEY, false)) stopHeartRate()
+        }
+    }
 
     fun startHeartRate(): Boolean {
         if (!supportsHeartRate || connectionCoordinator.state.phase != ControlConnectionPhase.READY) return false

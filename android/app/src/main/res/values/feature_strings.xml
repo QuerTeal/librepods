@@ -110,6 +110,8 @@
     <string name="wear_both_for_anc">To use Noise Cancellation, wear both %1$s.</string>
     <string name="heart_rate">Heart Rate</string>
     <string name="heart_rate_measure">Measure Heart Rate</string>
+    <string name="heart_rate_auto">Measure When Worn</string>
+    <string name="heart_rate_auto_description">Starts measuring when you put your AirPods in and stops when you take them out. If you turn measuring off yourself, it waits until you next put them in.</string>
     <string name="heart_rate_measure_description">Uses the heart rate sensor in your AirPods while you wear them. Measuring uses more battery.</string>
     <string name="heart_rate_waiting">Measuring…</string>
     <string name="heart_rate_waiting_hint">Wear both AirPods and hold still for a moment.</string>

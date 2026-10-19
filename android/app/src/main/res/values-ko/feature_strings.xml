@@ -109,6 +109,8 @@
     <string name="wear_both_for_anc">노이즈 캔슬링을 사용하려면 양쪽 %1$s 모두 귀에 착용하십시오.</string>
     <string name="heart_rate">심박수</string>
     <string name="heart_rate_measure">심박수 측정</string>
+    <string name="heart_rate_auto">착용 시 자동으로 측정</string>
+    <string name="heart_rate_auto_description">AirPods를 귀에 착용하면 심박수 측정을 시작하고, 모두 빼면 멈춥니다. 측정 중에 직접 끄면 다음에 착용할 때까지 다시 시작하지 않습니다.</string>
     <string name="heart_rate_measure_description">AirPods를 착용하고 있는 동안 AirPods의 심박 센서를 사용합니다. 측정 중에는 배터리 사용량이 늘어납니다.</string>
     <string name="heart_rate_waiting">측정 중…</string>
     <string name="heart_rate_waiting_hint">AirPods를 양쪽 귀에 착용하고 잠시 움직이지 마십시오.</string>

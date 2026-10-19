@@ -106,6 +106,7 @@ data class AirPodsUiState(
 
     val heartRateAlert: Boolean = false,
     val heartRateHealthConnect: Boolean = false,
+    val heartRateAuto: Boolean = false,
     val heartRateAlertThreshold: Int = HeartRateMonitor.DEFAULT_ALERT_THRESHOLD,
 
     val eqData: FloatArray = floatArrayOf(),
@@ -551,7 +552,10 @@ class AirPodsViewModel(
 
                 if (identifier == ControlCommandIdentifiers.DYNAMIC_END_OF_CHARGE) {
                     state.copy(
-                        dynamicEndOfCharge = value.firstOrNull() == 0x01.toByte(),
+                        // "Charge Fully Now" turns the limit off only until the buds are full, as on
+                        // iOS, so the setting still reads on meanwhile.
+                        dynamicEndOfCharge = value.firstOrNull() == 0x01.toByte() ||
+                            sharedPreferences.getBoolean(AirPodsService.CHARGE_FULLY_PENDING_KEY, false),
                         controlStates = state.controlStates + (identifier to value)
                     )
                 } else if (identifier == ControlCommandIdentifiers.AUTOMATIC_CONNECTION_CONFIG) {
@@ -630,6 +634,7 @@ class AirPodsViewModel(
             it.copy(
                 heartRateAlert = heartRateAlert,
                 heartRateHealthConnect = sharedPreferences.getBoolean(HealthConnectHeartRate.ENABLED_KEY, false),
+                heartRateAuto = sharedPreferences.getBoolean(AirPodsService.HEART_RATE_AUTO_KEY, false),
                 heartRateAlertThreshold = heartRateAlertThreshold,
                 offListeningMode = offListeningModeEnabled,
                 automaticEarDetectionEnabled = automaticEarDetectionEnabled,
@@ -787,7 +792,13 @@ class AirPodsViewModel(
     fun startHeartRate(): Boolean = !isDemoMode && service.startHeartRate()
 
     fun stopHeartRate() {
-        if (!isDemoMode) service.stopHeartRate()
+        if (!isDemoMode) service.stopHeartRateByUser()
+    }
+
+    fun setHeartRateAuto(enabled: Boolean) {
+        sharedPreferences.edit { putBoolean(AirPodsService.HEART_RATE_AUTO_KEY, enabled) }
+        _uiState.update { it.copy(heartRateAuto = enabled) }
+        if (!isDemoMode) service.heartRateAutoChanged(enabled)
     }
 
     /** The alert keeps the sensor on while connected, so turning it on also starts measuring. */

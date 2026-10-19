@@ -130,6 +130,14 @@ fun HeartRateScreen(viewModel: AirPodsViewModel) {
         )
 
         SectionSpacer(afterFooter = true, other = 16.dp)
+        StyledToggle(
+            label = stringResource(R.string.heart_rate_auto),
+            description = stringResource(R.string.heart_rate_auto_description),
+            checked = state.heartRateAuto,
+            onCheckedChange = viewModel::setHeartRateAuto
+        )
+
+        SectionSpacer(afterFooter = true, other = 16.dp)
         HealthConnectToggle(enabled = state.heartRateHealthConnect, onChange = viewModel::setHeartRateHealthConnect)
 
         SectionSpacer(afterFooter = true, other = 16.dp)
