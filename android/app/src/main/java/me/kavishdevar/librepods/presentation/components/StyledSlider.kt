@@ -245,7 +245,9 @@ fun StyledSlider(
     description: String? = null,
     enabled: Boolean = true,
     index: Int = 0,
-    count: Int = 1
+    count: Int = 1,
+    /** Apple design: the value shown after the track, as iOS 27 does for tone volume ("100%"). */
+    valueText: ((Float) -> String)? = null
 ) {
     val snapThreshold = snapThreshold ?: defaultSnapThreshold(valueRange)
     if (LocalOneUI.current) {
@@ -414,6 +416,8 @@ fun StyledSlider(
             val accessibleLabel = label ?: description ?: androidx.compose.ui.res.stringResource(R.string.media_volume)
 
             val momentumAnimation = rememberMomentumAnimation(maxScale = 1.5f)
+            // With a value label iOS 27 starts the track 25 pt into the card (8 of them are the card's padding).
+            val trackInset = if (valueText != null) 17.dp else 8.dp
 
             val accessibilityModifier = Modifier.semantics(mergeDescendants = true) {
                 contentDescription = accessibleLabel
@@ -435,7 +439,7 @@ fun StyledSlider(
             val content = @Composable {
                 Box(
                     Modifier
-                        .fillMaxWidth(if (startIcon == null && endIcon == null) 0.95f else 1f)
+                        .fillMaxWidth(if (startIcon == null && endIcon == null && valueText == null) 0.95f else 1f)
                 ) {
                     Box(
                         Modifier
@@ -482,7 +486,8 @@ fun StyledSlider(
                                     .fillMaxWidth()
                                     .padding(vertical = 4.dp)
                                     .then(
-                                        if (startIcon == null && endIcon == null) Modifier.padding(
+                                        if (valueText != null) Modifier.padding(start = trackInset)
+                                        else if (startIcon == null && endIcon == null) Modifier.padding(
                                             horizontal = 8.dp
                                         ) else Modifier
                                     ),
@@ -541,6 +546,15 @@ fun StyledSlider(
                                                         placeable.place(0, 0)
                                                     }
                                                 }
+                                        )
+                                    }
+                                    if (valueText != null) {
+                                        Text(
+                                            text = valueText(value),
+                                            style = TextStyle(fontSize = 17.sp, fontFamily = sfProFamily,
+                                                color = me.kavishdevar.librepods.presentation.theme.AppleColors.secondaryLabel()),
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(start = 6.dp)
                                         )
                                     }
                                     if (endIcon != null) {
@@ -615,7 +629,7 @@ fun StyledSlider(
                                     if (startIcon != null)
                                         startIconWidthState.floatValue + with(density) { 24.dp.toPx() }
                                     else
-                                        with(density) { 8.dp.toPx() }
+                                        with(density) { trackInset.toPx() }
 
                                 translationX =
                                     (startOffset + fraction * trackWidthState.floatValue - size.width / 2f)

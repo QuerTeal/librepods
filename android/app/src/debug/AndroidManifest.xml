@@ -20,6 +20,8 @@
         android:targetPackage="${applicationId}" android:functionalTest="true" />
     <instrumentation android:name="me.kavishdevar.librepods.EchoProbeInstrumentation"
         android:targetPackage="${applicationId}" android:functionalTest="true" />
+    <instrumentation android:name="me.kavishdevar.librepods.OptionsLiveInstrumentation"
+        android:targetPackage="${applicationId}" android:functionalTest="true" />
     <instrumentation android:name="me.kavishdevar.librepods.QuickPanelLiveInstrumentation"
         android:targetPackage="${applicationId}" android:functionalTest="true" />
     <instrumentation android:name="me.kavishdevar.librepods.HandoffInstrumentation"

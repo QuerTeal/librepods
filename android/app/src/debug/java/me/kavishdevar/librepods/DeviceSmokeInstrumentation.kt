@@ -138,7 +138,7 @@ class DeviceSmokeInstrumentation : Instrumentation() {
         }
         val buds = model.uiState.value.battery.filter { it.component != BatteryComponent.CASE && it.hasReportedLevel() }
         val charging = buds.isNotEmpty() && buds.all { it.status in listOf(BatteryStatus.CHARGING, BatteryStatus.OPTIMIZED_CHARGING) }
-        val desired = if (baselineOnly || charging) original!! else if (original == 2) 3 else 2
+        val desired = if (baselineOnly) original!! else if (original == 2) 3 else 2
         if (baselineOnly) {
             checks += "CHECK same-value requests only: preserve confirmed noise mode"
             val before = model.uiState.value.commandStates[identifier.value]?.revision ?: 0
@@ -153,7 +153,8 @@ class DeviceSmokeInstrumentation : Instrumentation() {
             }
             return
         }
-        if (charging) checks += "SKIP active noise change: buds are charging; verify same-value readback instead"
+        // The buds can't change mode in the case, and the app drops a request for the current mode.
+        if (charging) { checks += "SKIP noise mode: buds are charging in the case"; return }
         try {
             val before = model.uiState.value.commandStates[identifier.value]?.revision ?: 0
             runOnMainSync { model.setControlCommandByte(identifier, desired.toByte()) }

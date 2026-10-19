@@ -39,6 +39,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlin.math.roundToInt
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -191,7 +192,7 @@ fun AccessibilitySettingsScreen(viewModel: AirPodsViewModel, navigateToPurchase:
 
         SectionSpacer(afterFooter = true, beforeHeader = true)
         StyledToggle(
-            title = stringResource(R.string.noise_control),
+            title = stringResource(R.string.noise_control_section),
             label = stringResource(R.string.noise_cancellation_single_airpod),
             description = stringResource(R.string.noise_cancellation_single_airpod_description),
             checked = state.controlStates[AACPManager.Companion.ControlCommandIdentifiers.ONE_BUD_ANC_MODE]?.getOrNull(
@@ -244,12 +245,12 @@ fun AccessibilitySettingsScreen(viewModel: AirPodsViewModel, navigateToPurchase:
                 toneVolumeValue.floatValue = it
                 viewModel.setControlCommandIntThrottled(AACPManager.Companion.ControlCommandIdentifiers.CHIME_VOLUME, it.toInt())
             },
-            valueRange = 0f..100f,
-            snapPoints = listOf(75f),
-            startIcon = "\uDBC0\uDEA1",
-            endIcon = "\uDBC0\uDEA9",
+            // iOS 27 shows tone volume as 15\u2013125 %, 100 % being the AirPods' default of 80.
+            valueRange = 12f..100f,
+            snapPoints = listOf(80f),
             independent = true,
-            enabled = state.isPremium && confirmedToneVolume in 0..100
+            enabled = state.isPremium && confirmedToneVolume in 0..100,
+            valueText = { "${(it * 1.25f).roundToInt()}%" }
         )
 
         if (state.capabilities.contains(Capability.SWIPE_FOR_VOLUME)) {
@@ -257,9 +258,11 @@ fun AccessibilitySettingsScreen(viewModel: AirPodsViewModel, navigateToPurchase:
                 state.controlStates[AACPManager.Companion.ControlCommandIdentifiers.VOLUME_SWIPE_MODE]?.getOrNull(
                     0
                 )?.toInt() == 0x01
-            SectionSpacer(afterFooter = true)
+            // iOS heads the section "Volume Control" over its "Swipe for Volume" toggle.
+            SectionSpacer(afterFooter = true, beforeHeader = true)
             StyledToggle(
-                label = stringResource(R.string.volume_control),
+                title = stringResource(R.string.volume_control),
+                label = stringResource(R.string.volume_swipe),
                 description = stringResource(R.string.volume_control_description),
                 checked = volumeSwipeEnabled,
                 onCheckedChange = {
@@ -270,9 +273,12 @@ fun AccessibilitySettingsScreen(viewModel: AirPodsViewModel, navigateToPurchase:
                 enabled = state.isPremium
             )
 
-            SectionSpacer(afterFooter = true, beforeHeader = true)
+            SectionSpacer(afterFooter = true)
             StyledList(
-                title = stringResource(R.string.volume_swipe_speed),
+                // Headed on iOS only by the toggle above; One UI keeps its own title.
+                title = if (me.kavishdevar.librepods.presentation.theme.LocalDesignSystem.current ==
+                    me.kavishdevar.librepods.presentation.theme.DesignSystem.Apple) null
+                    else stringResource(R.string.volume_swipe_speed),
                 description = stringResource(R.string.volume_swipe_speed_description)
             ) {
                 volumeSwipeSpeedOptions.forEach { (value, label) ->

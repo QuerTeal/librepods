@@ -678,10 +678,10 @@ fun AirPodsSettingsScreen(
                 val id = AACPManager.Companion.ControlCommandIdentifiers.MIC_MODE
 
                 val selectedModeText = when (state.controlStates[id]?.getOrNull(0) ?: 0x00.toByte()) {
-                    0x00.toByte() -> stringResource(R.string.microphone_automatic)
+                    0x00.toByte() -> stringResource(R.string.microphone_automatic_short)
                     0x01.toByte() -> stringResource(R.string.microphone_always_right)
                     0x02.toByte() -> stringResource(R.string.microphone_always_left)
-                    else -> stringResource(R.string.microphone_automatic)
+                    else -> stringResource(R.string.microphone_automatic_short)
                 }
 
                 StyledListItem(
