@@ -2,8 +2,6 @@
 package me.kavishdevar.librepods.presentation.components
 
 import androidx.compose.foundation.layout.requiredHeight
-import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.effects.lens
@@ -86,7 +84,7 @@ import kotlin.math.sin
  *   a darker track between a dotted (more ambient) and a solid (more reduction) ring. Dragging the
  *   Adaptive pill along it sets the adaptive strength continuously; choosing Adaptive starts at 50.
  * - Only the Adaptive pill can be dragged. Held, it lifts into Liquid Glass like iOS: about 1.3x wider,
- *   5 pt proud of the track, frosted inside and refracting what lies under its rim.
+ *   5.5 pt proud of the track, clear and lightly tinted, refracting what lies under its rim.
  * - A mode that needs both buds in the ears isn't selected; the label row shows [wearGuidance]'s
  *   message for a moment instead.
  */
@@ -190,15 +188,18 @@ internal fun AppleListeningModeControl(
             val glass = glassAnim.coerceIn(0f, 1f)
             val trackBackdrop = rememberLayerBackdrop()
             val pageColor = MaterialTheme.colorScheme.surfaceContainer
-            val frost = if (dark) Color(0xFF5A5A5C) else Color(0xFFECECF1)
+            // Held, the knob is clear glass that only lightens what's under it: on iPadOS 27 dark
+            // #3A3A3C shows through as #585859 and #2C2C2E as #4A4A4A, about 15 % white.
+            val glassTint = Color.White.copy(alpha = if (dark) 0.15f else 0.4f)
             val restColor = when {
                 selected == NoiseControlMode.ADAPTIVE && strengthEnabled && dark -> Color(0xFFE0E0E0)
                 dark -> Color.Black
                 else -> Color.White
             }
             @Composable
-            fun ModeIcons(alpha: Float) {
+            fun ModeIcons(alpha: Float, skip: Int = -1) {
                 modes.forEachIndexed { i, m ->
+                    if (i == skip) return@forEachIndexed
                     val x = if (i == adaptiveIndex && selected == NoiseControlMode.ADAPTIVE && strengthEnabled) lerp(center(i), pillCenter, adaptiveLayout) else center(i)
                     Box(
                         Modifier
@@ -310,7 +311,8 @@ internal fun AppleListeningModeControl(
                     Ring(x = subLeft + ringInset, dotted = true, color = ringColor.copy(alpha = adaptiveLayout), height = height)
                     Ring(x = subLeft + subWidth - ringInset, dotted = false, color = ringColor.copy(alpha = adaptiveLayout), height = height)
                 }
-                ModeIcons(alpha = 1f)
+                // The selected mode's icon rides on top of the pill, not under its glass.
+                ModeIcons(alpha = 1f, skip = selectedIndex)
                 }
                 // Selection pill: solid at rest; held, lifted frosted Liquid Glass bending its rim.
                 val lift = with(density) { (GlassLift * glass).toPx() }
@@ -330,22 +332,23 @@ internal fun AppleListeningModeControl(
                             shadow = { Shadow(radius = 4.dp + 8.dp * glass, color = Color.Black.copy(alpha = 0.06f + 0.10f * glass)) },
                             onDrawSurface = {
                                 drawRect(restColor.copy(alpha = 1f - glass))
-                                drawRect(frost.copy(alpha = 0.82f * glass))
+                                drawRect(glassTint.copy(alpha = glassTint.alpha * glass))
                             },
                             effects = {
-                                vibrancy()
-                                blur(2.dp.toPx())
-                                // Rim refraction: the frosted middle stays calm, the edge bends what's under it.
+                                // Clear in the middle; toward the rim it bends in what lies deeper under
+                                // it, so on iOS the Adaptive end ring shows mirrored along the top and
+                                // bottom edges. Fitted to iPadOS 27: ~34 pt deep at the rim, fading over 36 pt.
                                 lens(
-                                    refractionHeight = 12.dp.toPx(),
-                                    refractionAmount = size.height * 0.45f,
+                                    refractionHeight = 36.dp.toPx() * glass,
+                                    refractionAmount = 34.dp.toPx() * glass,
                                     depthEffect = true,
-                                    chromaticAberration = true
+                                    chromaticAberration = false
                                 )
                             }
                         )
+                        // iOS outlines the lifted glass with a dark hairline outside its bright rim.
                         .border(Dp.Hairline,
-                            if (glass > 0.01f) Color.White.copy(alpha = (if (dark) 0.35f else 0.9f) * glass)
+                            if (glass > 0.01f) Color.Black.copy(alpha = (if (dark) 0.6f else 0.12f) * glass)
                             else if (dark && !adaptivePillLight) Color.White.copy(alpha = 0.16f) else Color.Transparent,
                             pillShape)
                 )
@@ -393,8 +396,8 @@ internal fun AppleListeningModeControl(
 
 private const val ADAPTIVE_DEFAULT = 50
 
-/** How far the held glass pill rises above and below the track (measured ~5 pt on iPadOS 27). */
-private val GlassLift = 5.dp
+/** How far the held glass pill rises above and below the track (measured 5–6 pt on iPadOS 27). */
+private val GlassLift = 5.5.dp
 
 private class Geometry(
     val lefts: FloatArray, val side: Float, val sub: Float, val subLeft: Float, val restPill: Float, val strength: Float,
@@ -405,22 +408,23 @@ private class Geometry(
 @Composable
 private fun Ring(x: Float, dotted: Boolean, color: Color, height: Dp) {
     val density = LocalDensity.current
-    val size = 21.dp
+    // iPadOS 27: both rings 20 pt across through their dots or stroke; 20 dots 1.75 pt wide, or a 2 pt line.
+    val size = 23.dp
     val half = with(density) { size.toPx() / 2 }
     Canvas(
         Modifier
             .offset { androidx.compose.ui.unit.IntOffset((x - half).roundToInt(), with(density) { ((height - size) / 2).toPx() }.roundToInt()) }
             .size(size)
     ) {
-        val r = this.size.minDimension / 2 - 1.5.dp.toPx()
+        val r = 10.dp.toPx()
         if (dotted) {
             val dots = 20
             for (k in 0 until dots) {
                 val a = 2 * PI * k / dots
-                drawCircle(color, radius = 1.2.dp.toPx(),
+                drawCircle(color, radius = 0.875.dp.toPx(),
                     center = androidx.compose.ui.geometry.Offset(center.x + r * cos(a).toFloat(), center.y + r * sin(a).toFloat()))
             }
-        } else drawCircle(color, radius = r, style = Stroke(width = 1.6.dp.toPx()))
+        } else drawCircle(color, radius = r, style = Stroke(width = 2.dp.toPx()))
     }
 }
 

@@ -74,6 +74,7 @@ class NativeUiPreviewActivity : ComponentActivity() {
                     else if (intent.getStringExtra("scenario") == "choice") ChoiceDialogFixture()
                     else if (intent.getStringExtra("scenario") == "images") ProductImagesFixture()
                     else if (intent.getStringExtra("scenario") == "audit") UiAuditFixture()
+                    else if (intent.getStringExtra("scenario") == "listening") ListeningModeFixture()
                     else ControlsFixture(design, showDialog) { design = it }
                 }
             }
@@ -121,6 +122,26 @@ private fun BatteryFixture() {
 }
 
 /** The alert iOS shows before turning off the Optimized Charge Limit, kept open for comparison. */
+/** The Apple listening-mode control alone, starting on Adaptive, to compare its held glass with iOS. */
+@Composable private fun ListeningModeFixture() {
+    var mode by rememberSaveable { mutableStateOf(me.kavishdevar.librepods.data.NoiseControlMode.ADAPTIVE) }
+    var strength by rememberSaveable { mutableIntStateOf(50) }
+    val page = if (androidx.compose.foundation.isSystemInDarkTheme()) Color.Black else Color(0xFFF2F2F7)
+    Box(Modifier.fillMaxSize().background(page)) {
+        androidx.compose.foundation.layout.Column(Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 120.dp)) {
+            me.kavishdevar.librepods.presentation.components.AppleListeningModeControl(
+                showOff = false, mode = mode, onModeChange = { mode = it },
+                adaptiveStrength = strength, onAdaptiveStrengthChange = { strength = it },
+                // Noise Cancellation stands in for a mode that needs both buds in.
+                wearGuidance = {
+                    if (it == me.kavishdevar.librepods.data.NoiseControlMode.NOISE_CANCELLATION)
+                        "적응형 오디오를 사용하려면 AirPods Pro를 양쪽 귀에 모두 착용하십시오." else null
+                })
+            Text("strength $strength", Modifier.padding(top = 24.dp))
+        }
+    }
+}
+
 @Composable private fun ChoiceDialogFixture() {
     var picked by rememberSaveable { mutableStateOf("") }
     val page = if (androidx.compose.foundation.isSystemInDarkTheme()) Color.Black else Color(0xFFF2F2F7)
