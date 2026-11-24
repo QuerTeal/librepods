@@ -80,6 +80,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -101,6 +102,7 @@ import me.kavishdevar.librepods.bluetooth.PopupScreenGate
 import android.app.KeyguardManager
 import android.os.PowerManager
 import me.kavishdevar.librepods.bluetooth.ControlConnectionPhase
+import me.kavishdevar.librepods.bluetooth.SettingPhase
 import me.kavishdevar.librepods.bluetooth.ControlConnectionState
 import me.kavishdevar.librepods.bluetooth.MicrophoneStream
 import me.kavishdevar.librepods.bluetooth.SensorDataWx
@@ -704,10 +706,13 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         refreshCallStateMonitoring()
 
         syncPhoneBatteryReceiver(config.showPhoneBatteryInWidget)
+        // Times out unanswered setting writes, and sleeps while none is waiting.
         serviceScope.launch {
-            while (true) {
-                aacpManager.commandTracker.expire()
-                delay(500)
+            aacpManager.commandTracker.states.collectLatest { states ->
+                while (states.values.any { it.phase == SettingPhase.PENDING }) {
+                    delay(500)
+                    aacpManager.commandTracker.expire()
+                }
             }
         }
         val serviceIntentFilter = IntentFilter().apply {
@@ -870,6 +875,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         }
         registerReceiver(screenReceiver, screenFilter, RECEIVER_NOT_EXPORTED)
         bleManager.setInteractive(getSystemService(PowerManager::class.java).isInteractive)
+        // While the control link is up it reports battery and wear, so the scan can idle.
+        serviceScope.launch {
+            controlConnectionState.collect { bleManager.setLinked(it.phase == ControlConnectionPhase.READY) }
+        }
         bleManager.startScanning()
         CompanionRegistration.observeSelected(this)
     }
@@ -1937,8 +1946,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
      * lid-open advertisement may not arrive (seen 2026-10-19, screen on or off). They do answer
      * this phone reaching for them while the lid is open, so after the lid closes on them, try
      * them every 3 s for the first 2 min, every 8 s until 5 min, every 20 s until 10 min and every
-     * 30 s after that, so the popup comes up soon after the lid opens. A closed case just
-     * fails the attempt. Stops on a new link, a pause, or another device having them.
+     * 60 s until an hour, so the popup comes up soon after the lid opens. A closed case just
+     * fails the attempt, but each one pages for seconds, so a case left shut longer is left to
+     * the try when the screen comes on. Stops on a new link, a pause, or another device having
+     * them.
      */
     private fun watchForCaseReopen() {
         caseReopenJob?.cancel()
@@ -1946,11 +1957,12 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             val started = SystemClock.elapsedRealtime()
             while (true) {
                 val elapsed = SystemClock.elapsedRealtime() - started
+                if (elapsed >= 60 * 60_000L) break
                 delay(when {
                     elapsed < 2 * 60_000L -> 3_000L
                     elapsed < 5 * 60_000L -> 8_000L
                     elapsed < 10 * 60_000L -> 20_000L
-                    else -> 30_000L
+                    else -> 60_000L
                 })
                 if (!automaticConnectionGuard.closedByLid || serviceDestroyed) break
                 if (connectionCoordinator.state.phase != ControlConnectionPhase.IDLE) continue
@@ -2192,10 +2204,18 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     var widgetMobileBatteryEnabled = false
 
     private var phoneBatteryReceiverRegistered = false
+    /** The phone's level and charging state the widget last showed. */
+    private var widgetPhoneBattery: Pair<Int, Boolean>? = null
     private val phoneBatteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent) {
             if (intent.action == Intent.ACTION_BATTERY_CHANGED) {
-                updateBattery()
+                // Sent for every voltage and temperature change, every few seconds on a charger.
+                // Only the widget shows the phone's battery, so redraw it when that changes.
+                val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                val charging = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1) == BatteryManager.BATTERY_STATUS_CHARGING
+                if (widgetPhoneBattery == level to charging) return
+                widgetPhoneBattery = level to charging
+                updateBatteryWidget()
             }
         }
     }
@@ -2204,6 +2224,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         widgetMobileBatteryEnabled = enabled
         if (enabled == phoneBatteryReceiverRegistered) return
         if (enabled) {
+            widgetPhoneBattery = null
             registerReceiver(phoneBatteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), RECEIVER_NOT_EXPORTED)
             phoneBatteryReceiverRegistered = true
         } else {
@@ -2326,7 +2347,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     fun setBatteryMetadata() {
-        if (checkSelfPermission("android.permission.BLUETOOTH_PRIVILEGED") != PackageManager.PERMISSION_GRANTED) {
+        if (checkSelfPermission("android.permission.BLUETOOTH_PRIVILEGED") == PackageManager.PERMISSION_GRANTED) {
             device?.let { it ->
                 SystemApisUtils.setMetadata(
                     it,
@@ -2583,6 +2604,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         appWidgetManager.updateAppWidget(widgetIds, remoteViews)
     }
 
+    /** Title, text and action of the status notification as last posted, or null when it isn't up. */
+    private var postedStatusNotification: String? = null
+
     @OptIn(ExperimentalMaterial3Api::class)
     fun updateNotificationContent(
         connected: Boolean, airpodsName: String? = null, batteryList: List<Battery>? = null
@@ -2599,17 +2623,15 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
         if (!connected) {
             notificationManager.cancel(2)
+            postedStatusNotification = null
             return
         }
         if (BluetoothConnectionManager.aacpSocket == null) {
             return
         }
         if (BluetoothConnectionManager.aacpSocket?.isConnected == true) {
-            val updatedNotificationBuilder =
-                NotificationCompat.Builder(this, "airpods_connection_status")
-                    .setSmallIcon(R.drawable.airpods)
-                    .setContentTitle(airpodsName ?: config.deviceName).setContentText(
-                        """${
+            val title = airpodsName ?: config.deviceName
+            val text = """${
                         batteryList?.find { it.component == BatteryComponent.LEFT }?.let {
                             if (it.status != BatteryStatus.DISCONNECTED) {
                                 "${getString(R.string.battery_left_short)}: ${if (it.status == BatteryStatus.CHARGING || it.status == BatteryStatus.OPTIMIZED_CHARGING) "⚡" else ""} ${it.level}%"
@@ -2633,7 +2655,16 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                                 ""
                             }
                         } ?: ""
-                    }""").setContentIntent(pendingIntent).setCategory(Notification.CATEGORY_STATUS)
+                    }"""
+            // Every battery report and phone battery change lands here; the same text again only
+            // costs the system a redraw.
+            val shown = "$title|$text|$disconnectedBecauseReversed"
+            if (shown == postedStatusNotification) return
+            val updatedNotificationBuilder =
+                NotificationCompat.Builder(this, "airpods_connection_status")
+                    .setSmallIcon(R.drawable.airpods)
+                    .setContentTitle(title).setContentText(text)
+                    .setContentIntent(pendingIntent).setCategory(Notification.CATEGORY_STATUS)
                     .setPriority(NotificationCompat.PRIORITY_LOW).setOngoing(true)
 
             if (disconnectedBecauseReversed) {
@@ -2649,6 +2680,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             val updatedNotification = updatedNotificationBuilder.build()
 
             notificationManager.notify(2, updatedNotification)
+            postedStatusNotification = shown
             notificationManager.cancel(1)
         } else if (!connected) {
             notificationManager.cancel(2)
