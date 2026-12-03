@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.aboutLibraries)
+    alias(libs.plugins.baselineprofile)
 //    alias(libs.plugins.hilt)
     id("kotlin-parcelize")
 }
@@ -165,6 +166,10 @@ dependencies {
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
     implementation(libs.androidx.navigationevent)
+    // Installs the bundled Baseline Profile on sideloaded/root-module installs too, where the Play Store
+    // would not compile it ahead of time. "baselineProfile" points at the generator module.
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
 
 }
 
@@ -178,6 +183,26 @@ configurations.configureEach {
         "androidx.recyclerview" to "recyclerview", "androidx.viewpager2" to "viewpager2",
         "com.google.android.material" to "material"
     ).forEach { (group, module) -> exclude(group = group, module = module) }
+}
+
+baselineProfile {
+    // Regenerate by hand (./gradlew :app:generateBaselineProfile with a phone attached) and commit
+    // the result under src/<variant>/generated/baselineProfiles, so normal release builds never need a device.
+    automaticGenerationDuringBuild = false
+    // One profile for both foss and play: the code paths that run at launch are the same.
+    mergeIntoMain = true
+}
+
+androidComponents {
+    // The plugin's benchmarkRelease / nonMinifiedRelease build types copy release's signing, which is
+    // absent without local.properties keys. Fall back to the debug key so the generator can still install.
+    finalizeDsl { android ->
+        if (!releaseSigningAvailable) {
+            listOf("benchmarkRelease", "nonMinifiedRelease").forEach { name ->
+                android.buildTypes.findByName(name)?.signingConfig = android.signingConfigs.getByName("debug")
+            }
+        }
+    }
 }
 
 aboutLibraries {
