@@ -3,7 +3,6 @@ package me.kavishdevar.librepods.baselineprofile
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.filters.LargeTest
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
@@ -24,7 +23,6 @@ import org.junit.runner.RunWith
  * so the run covers the AirPods screen. On a fresh install it still records startup and onboarding.
  */
 @RunWith(AndroidJUnit4::class)
-@LargeTest
 class BaselineProfileGenerator {
 
     @get:Rule
