@@ -134,14 +134,19 @@ class BLEManager(private val context: Context) {
     }
     private val scanRetryRunnable = Runnable { if (scanningRequested) startScanning() }
 
-    /** Low duty cycle while the screen is off; nobody can see a popup then. */
+    /**
+     * Low duty cycle while the screen is off, where nobody can see a popup, and while the AirPods
+     * are connected here, where the control link reports battery and wear.
+     */
     private var lowPower = false
-    private val lowPowerRunnable = Runnable { applyLowPower(true) }
+    private var screenOff = false
+    private var linked = false
+    private val lowPowerRunnable = Runnable { screenOff = true; applyLowPower() }
 
     /**
-     * Full duty cycle as soon as the screen turns on, so a lid opened now is seen within an
-     * advertising interval or two. Dropping to low power waits a while, which keeps screen toggling
-     * under Android's limit of five scan starts per 30 seconds.
+     * Balanced duty as soon as the screen turns on, so a lid opened now is seen within a second or
+     * two. Dropping to low power waits a while, which keeps screen toggling under Android's limit
+     * of five scan starts per 30 seconds.
      */
     fun setInteractive(interactive: Boolean) {
         if (Looper.myLooper() != Looper.getMainLooper()) {
@@ -149,12 +154,25 @@ class BLEManager(private val context: Context) {
             return
         }
         cleanupHandler.removeCallbacks(lowPowerRunnable)
-        if (interactive) applyLowPower(false)
-        else cleanupHandler.postDelayed(lowPowerRunnable, SCREEN_OFF_LOW_POWER_DELAY_MS)
+        if (interactive) {
+            screenOff = false
+            applyLowPower()
+        } else cleanupHandler.postDelayed(lowPowerRunnable, SCREEN_OFF_LOW_POWER_DELAY_MS)
+    }
+
+    /** Whether the AirPods' control link is up on this phone. */
+    fun setLinked(linked: Boolean) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            cleanupHandler.post { setLinked(linked) }
+            return
+        }
+        this.linked = linked
+        applyLowPower()
     }
 
     @SuppressLint("MissingPermission")
-    private fun applyLowPower(low: Boolean) {
+    private fun applyLowPower() {
+        val low = screenOff || linked
         if (lowPower == low) return
         lowPower = low
         // Sparse advertisements at low duty must not read as the case going quiet. Going back to
@@ -162,7 +180,7 @@ class BLEManager(private val context: Context) {
         // so a case left open doesn't expire and pop up again just because the screen turned on.
         if (low) lidTracker.freshnessMillis = LOW_POWER_LID_FRESHNESS_MS
         val callback = mScanCallback ?: return
-        Log.d(TAG, "Restarting BLE scan in ${if (low) "low power" else "low latency"} mode")
+        Log.d(TAG, "Restarting BLE scan in ${if (low) "low power" else "balanced"} mode")
         try { mBluetoothLeScanner?.stopScan(callback) } catch (_: Exception) { }
         mScanCallback = null
         mBluetoothLeScanner = null
@@ -201,7 +219,7 @@ class BLEManager(private val context: Context) {
             mBluetoothLeScanner = btAdapter.bluetoothLeScanner
 
             val scanSettings = ScanSettings.Builder()
-                .setScanMode(if (lowPower) ScanSettings.SCAN_MODE_LOW_POWER else ScanSettings.SCAN_MODE_LOW_LATENCY)
+                .setScanMode(if (lowPower) ScanSettings.SCAN_MODE_LOW_POWER else ScanSettings.SCAN_MODE_BALANCED)
                 .setMatchMode(ScanSettings.MATCH_MODE_AGGRESSIVE)
                 .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
                 .setNumOfMatches(ScanSettings.MATCH_NUM_MAX_ADVERTISEMENT)
@@ -211,13 +229,13 @@ class BLEManager(private val context: Context) {
                 .setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
                 .build()
 
-            // Keep the Galaxy-compatible broad Apple filter while the screen is on; validate type and
-            // length in the parser. With the screen off Samsung all but stops delivering to a filter
-            // without data, so then match the AirPods' own advertisements: proximity (07 19) and
-            // the case (07 11).
-            val scanFilters = if (lowPower) listOf(byteArrayOf(0x07, 0x19), byteArrayOf(0x07, 0x11)).map { prefix ->
-                ScanFilter.Builder().setManufacturerData(76, prefix, byteArrayOf(0xFF.toByte(), 0xFF.toByte())).build()
-            } else listOf(ScanFilter.Builder().setManufacturerData(76, byteArrayOf()).build())
+            // Match only the AirPods' own advertisements, proximity (07 19 01) and the case
+            // (07 11 06), as Samsung's scan for Galaxy Buds does: the controller drops everything
+            // else, so nearby iPhones, iPads and Macs no longer wake the app. With the screen off
+            // Samsung all but stops delivering to a filter without data anyway.
+            val scanFilters = listOf(byteArrayOf(0x07, 0x19, 0x01), byteArrayOf(0x07, 0x11, 0x06)).map { prefix ->
+                ScanFilter.Builder().setManufacturerData(76, prefix, ByteArray(prefix.size) { 0xFF.toByte() }).build()
+            }
 
             mScanCallback = object : ScanCallback() {
                 override fun onScanResult(callbackType: Int, result: ScanResult) {
@@ -632,7 +650,8 @@ class BLEManager(private val context: Context) {
         private const val TAG = "AirPodsBLE"
         private const val CLEANUP_INTERVAL_MS = 10000L
         private const val STALE_DEVICE_TIMEOUT_MS = 15000L
-        private const val LID_FRESHNESS_MS = 2500L
+        // SCAN_MODE_BALANCED listens about 1 s out of every 4 s.
+        private const val LID_FRESHNESS_MS = 5000L
         // SCAN_MODE_LOW_POWER listens about 0.5 s out of every 5 s.
         private const val LOW_POWER_LID_FRESHNESS_MS = 12_000L
         private const val SCREEN_OFF_LOW_POWER_DELAY_MS = 15_000L
