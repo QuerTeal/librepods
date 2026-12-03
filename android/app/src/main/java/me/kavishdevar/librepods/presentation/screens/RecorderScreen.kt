@@ -51,7 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
@@ -95,8 +95,8 @@ private val RecordRed = Color(0xFFFF3B30)
 fun RecorderScreen(viewModel: AirPodsViewModel) {
     val context = LocalContext.current
     val backdrop = rememberLayerBackdrop()
-    val state by viewModel.uiState.collectAsState()
-    val recording by viewModel.recording.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val recording by viewModel.recording.collectAsStateWithLifecycle()
     val connected = state.isLocallyConnected
     val files = remember(recording.revision) { viewModel.recordings() }
 

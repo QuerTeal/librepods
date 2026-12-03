@@ -74,7 +74,7 @@ import androidx.compose.material3.toPath
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -175,7 +175,7 @@ fun AirPodsSettingsRoute(
     section: String? = null,
     navigateToSection: (String) -> Unit = {}
 ) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     val m3eEnabled = LocalDesignSystem.current == DesignSystem.Material
     val topPadding = screenTopPadding(material = WindowInsets.statusBars.asPaddingValues().calculateTopPadding())

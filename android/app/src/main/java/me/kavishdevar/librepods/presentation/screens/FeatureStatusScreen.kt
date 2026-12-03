@@ -13,7 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -53,7 +53,7 @@ fun FeatureStatusScreen(viewModel: AirPodsViewModel) {
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {
         viewModel.refreshCallPermissions()
     }
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     var diagnostics by remember { mutableStateOf<AudioDiagnostics?>(null) }
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(viewModel) {
@@ -276,7 +276,7 @@ internal fun featureReason(reason: FeatureReason): Int = when (reason) {
 
 @Composable
 fun FeatureGate(viewModel: AirPodsViewModel, feature: AirPodsFeature, content: @Composable () -> Unit) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val availability = state.featureAvailability.getValue(feature)
     if (availability.canUse) content()
     else {

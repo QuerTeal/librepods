@@ -56,7 +56,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -106,7 +106,7 @@ import me.kavishdevar.librepods.presentation.theme.sfProFamily
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalAnimationApi::class)
 @Composable
 fun HeadTrackingScreen(viewModel: AirPodsViewModel, navigateToPurchase: () -> Unit) {
-    val state by viewModel.uiState.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     DisposableEffect(Unit) {
         viewModel.startHeadTracking()
         onDispose {
@@ -270,7 +270,7 @@ fun HeadTrackingScreen(viewModel: AirPodsViewModel, navigateToPurchase: () -> Un
 private fun Plot() {
     val horizontalLabel = stringResource(R.string.horizontal)
     val verticalLabel = stringResource(R.string.vertical)
-    val acceleration by HeadTracking.acceleration.collectAsState()
+    val acceleration by HeadTracking.acceleration.collectAsStateWithLifecycle()
     val maxPoints = 100
     val points = remember { mutableStateListOf<Pair<Float, Float>>() }
     val darkTheme = isSystemInDarkTheme()

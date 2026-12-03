@@ -88,7 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.kavishdevar.librepods.bluetooth.CommandState
 import me.kavishdevar.librepods.bluetooth.ShownControl
 import me.kavishdevar.librepods.bluetooth.SettingPhase
@@ -344,7 +344,7 @@ fun NewControlCenterDialogContent(
     val textColor = Color.White
 
     val emptyStates = remember { MutableStateFlow<Map<Byte, CommandState>>(emptyMap()) }
-    val commands by (service?.aacpManager?.commandTracker?.states ?: emptyStates).collectAsState()
+    val commands by (service?.aacpManager?.commandTracker?.states ?: emptyStates).collectAsStateWithLifecycle()
     val modeId = AACPManager.Companion.ControlCommandIdentifiers.LISTENING_MODE.value
     val convId = AACPManager.Companion.ControlCommandIdentifiers.CONVERSATION_DETECT_CONFIG.value
     var demoMode by remember { mutableStateOf(NoiseControlMode.NOISE_CANCELLATION) }

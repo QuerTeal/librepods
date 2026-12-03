@@ -45,7 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -96,8 +96,8 @@ private val HeartRed = Color(0xFFFF2D55)
 @Composable
 fun HeartRateScreen(viewModel: AirPodsViewModel) {
     val backdrop = rememberLayerBackdrop()
-    val state by viewModel.uiState.collectAsState()
-    val heartRate by viewModel.heartRate.collectAsState()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val heartRate by viewModel.heartRate.collectAsStateWithLifecycle()
     val connected = state.isLocallyConnected
     val context = LocalContext.current
     fun notificationsAllowed() =
